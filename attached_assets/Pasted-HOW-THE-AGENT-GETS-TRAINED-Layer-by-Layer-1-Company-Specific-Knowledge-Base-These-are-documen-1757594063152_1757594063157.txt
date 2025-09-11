@@ -1,0 +1,76 @@
+HOW THE AGENT GETS TRAINED (Layer-by-Layer)
+🎯 1. Company-Specific Knowledge Base
+
+These are documents, sheets, or notes you already have — structured into chunkable formats for AI retrieval and prompt context.
+
+📦 What to include:
+Area	Examples
+✅ Product Info	Features, benefits, pricing, technical specs, use cases
+✅ Case Studies	Industry, problem, solution, quantified results
+✅ Sales Playbook	Stages, templates, qualifying criteria, follow-up strategy
+✅ Objections & Responses	Typical pushbacks + approved answers
+✅ Email Scripts	Top-performing email sequences, CTA language
+✅ Competitor Comparisons	Why you > others
+✅ Proposal Templates	Pre-approved documents or one-liners
+✅ Common Questions	From sales calls or RFPs
+✅ Customer Segments	Who buys, what they care about, buying cycle
+🧱 2. How the AI "Learns" This Content
+
+The agent doesn't “learn” like a human. Instead, we build RAG (Retrieval-Augmented Generation) memory + structured tool access using these methods:
+
+🧠 A. Embedding + Vector Store
+
+Convert content into text chunks
+
+Embed using OpenAIEmbeddings or HuggingFace
+
+Store in a vector DB (e.g. Chroma, Pinecone, Weaviate)
+
+When user asks a question, agent:
+
+Retrieves relevant chunks (e.g. case study + product features)
+
+Feeds it into prompt → LLM responds contextually
+
+🔧 B. Define Prompt Templates
+
+Agent uses templates with context slots:
+
+"You are a sales assistant for a robotics company. Based on the following product and client details, recommend the next follow-up action."
+
+🔄 C. Preload Persistent Context
+
+Load persona definitions, tone guidelines, etc., into system prompts
+
+Example: “When dealing with a logistics head, highlight tracking & safety.”
+
+👤 3. Customer Persona & Sales Psychology Training
+A. Persona Playbooks
+
+Prepare a structured doc like:
+
+Persona	Industry	Role	Pain Points	Buying Triggers
+Rajiv	Chemical	Plant Head	Manual handling risks	Safety, reliability
+Sushma	Steel	Ops Manager	Downtime, labor costs	ROI, efficiency
+
+Agent uses these to:
+
+Prioritize benefits
+
+Recommend stage-appropriate proof
+
+Tailor language
+
+B. Sales Psychology Layer
+
+Train the agent with:
+
+Cialdini’s principles: scarcity, authority, social proof
+
+Behavioral tactics: mirroring objections, anchoring prices
+
+Prompt response strategies like:
+
+“Use loss aversion if client hesitates”
+
+“Apply social proof if client compares competitors”
