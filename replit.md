@@ -1,0 +1,79 @@
+# Overview
+
+This is an AI-powered Sales Enablement System built as a full-stack web application. The system leverages artificial intelligence to enhance sales processes through automated insights, lead scoring, contact analysis, and intelligent recommendations. It provides a comprehensive dashboard for sales teams to manage contacts, track pipeline health, and receive AI-generated insights to improve sales performance.
+
+The application focuses on automating routine sales tasks, providing data-driven insights, and enabling sales representatives to make more informed decisions through AI-powered analytics and recommendations.
+
+# User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+# System Architecture
+
+## Frontend Architecture
+- **Framework**: React 18 with TypeScript for type safety and modern development
+- **Routing**: Wouter for lightweight client-side routing
+- **State Management**: TanStack Query (React Query) for server state management and caching
+- **UI Framework**: Shadcn/ui components built on Radix UI primitives for accessible, composable components
+- **Styling**: Tailwind CSS with CSS variables for theming and responsive design
+- **Build Tool**: Vite for fast development and optimized production builds
+
+## Backend Architecture
+- **Runtime**: Node.js with Express.js framework for REST API endpoints
+- **Language**: TypeScript with ES modules for modern JavaScript features
+- **Database ORM**: Drizzle ORM for type-safe database operations
+- **Database**: PostgreSQL with Neon serverless driver for scalable data storage
+- **API Design**: RESTful endpoints organized by resource (contacts, deals, activities, insights)
+
+## Data Storage Design
+- **Schema**: Comprehensive relational schema including contacts, deals, activities, AI insights, email templates, and metrics
+- **Behavioral Tracking**: JSON fields for storing behavioral data like email opens, website visits, and engagement metrics
+- **Lead Scoring**: Built-in scoring system with engagement tracking and automated updates
+- **Pipeline Management**: Deal stages with probability tracking and automated health monitoring
+
+## AI Integration Architecture
+- **AI Service**: OpenAI GPT-5 integration for generating insights, email templates, and lead scoring
+- **Insight Generation**: Automated analysis of contact behavior patterns and sales opportunities
+- **Email Automation**: AI-generated email templates based on contact context and sales stage
+- **Lead Scoring**: Machine learning-powered scoring based on behavioral data and engagement patterns
+
+## Development & Deployment
+- **Development**: Hot module replacement with Vite development server
+- **Production Build**: ESBuild for server bundling and Vite for client optimization
+- **Database Migration**: Drizzle Kit for schema management and migrations
+- **Environment**: Replit-optimized with cartographer plugin for development insights
+
+## Key Features
+- **Dashboard**: Real-time metrics overview with CRM health scoring
+- **Contact Management**: Comprehensive contact profiles with behavioral tracking
+- **Pipeline Visualization**: Sales pipeline with stage-based deal tracking
+- **AI Insights**: Automated opportunity identification and follow-up recommendations
+- **Lead Scoring**: Dynamic scoring system with engagement-based calculations
+- **Email Templates**: AI-generated email content based on contact context
+- **Reports**: Performance analytics and pipeline health monitoring
+
+# External Dependencies
+
+## Database & Storage
+- **Neon Database**: Serverless PostgreSQL database for scalable data storage
+- **Drizzle ORM**: Type-safe database toolkit for schema management and queries
+
+## AI & Machine Learning
+- **OpenAI API**: GPT-5 integration for AI-powered insights, email generation, and contact analysis
+- **Behavioral Analytics**: Custom scoring algorithms for lead qualification and engagement tracking
+
+## UI & Styling
+- **Radix UI**: Unstyled, accessible UI primitives for building design systems
+- **Tailwind CSS**: Utility-first CSS framework for rapid UI development
+- **Lucide React**: Modern icon library for consistent iconography
+
+## Development Tools
+- **TypeScript**: Static type checking for enhanced developer experience
+- **Vite**: Modern build tool with fast hot module replacement
+- **ESBuild**: Fast JavaScript bundler for production builds
+- **TanStack Query**: Powerful data synchronization for server state management
+
+## Deployment & Hosting
+- **Replit**: Cloud-based development and hosting platform
+- **Node.js**: JavaScript runtime for server-side execution
+- **Express.js**: Web application framework for building REST APIs

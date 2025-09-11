@@ -1,3 +1,5 @@
+import { eq, desc, and, or, sql, lte, gte } from "drizzle-orm";
+import { db } from "./db";
 import { 
   type Contact, 
   type InsertContact,
@@ -23,9 +25,21 @@ import {
   type KnowledgeBase,
   type InsertKnowledgeBase,
   type DailyBriefing,
-  type InsertDailyBriefing
+  type InsertDailyBriefing,
+  contacts,
+  deals,
+  activities,
+  aiInsights,
+  metrics,
+  emailTemplates,
+  users,
+  agentNotifications,
+  pipelineHealth,
+  dataHygiene,
+  postCallActions,
+  knowledgeBase,
+  dailyBriefings,
 } from "@shared/schema";
-import { randomUUID } from "crypto";
 
 export interface IStorage {
   // Contacts
@@ -75,691 +89,464 @@ export interface IStorage {
   
   // Agent Notifications
   getNotifications(userId?: string): Promise<AgentNotification[]>;
-  getNotification(id: string): Promise<AgentNotification | undefined>;
+  getUnreadNotifications(userId: string): Promise<AgentNotification[]>;
   createNotification(notification: InsertAgentNotification): Promise<AgentNotification>;
   markNotificationRead(id: string): Promise<void>;
-  getUnreadNotifications(userId: string): Promise<AgentNotification[]>;
   
   // Pipeline Health
   getPipelineHealth(): Promise<PipelineHealth[]>;
-  getDealHealth(dealId: string): Promise<PipelineHealth | undefined>;
-  updateDealHealth(dealId: string, health: Partial<PipelineHealth>): Promise<PipelineHealth>;
   getAtRiskDeals(): Promise<PipelineHealth[]>;
+  getDealHealth(dealId: string): Promise<PipelineHealth | undefined>;
+  updateDealHealth(dealId: string, updates: Partial<PipelineHealth>): Promise<PipelineHealth | undefined>;
   
   // Data Hygiene
   getDataHygieneIssues(): Promise<DataHygiene[]>;
+  getUnresolvedIssues(): Promise<DataHygiene[]>;
   createHygieneIssue(issue: InsertDataHygiene): Promise<DataHygiene>;
   resolveHygieneIssue(id: string, resolvedBy: string): Promise<void>;
-  getUnresolvedIssues(): Promise<DataHygiene[]>;
   
   // Post-Call Actions
   getPostCallActions(): Promise<PostCallAction[]>;
-  createPostCallAction(action: InsertPostCallAction): Promise<PostCallAction>;
   getActionsByContact(contactId: string): Promise<PostCallAction[]>;
+  createPostCallAction(action: InsertPostCallAction): Promise<PostCallAction>;
   completeAction(id: string): Promise<void>;
   
   // Knowledge Base
   getKnowledgeBase(): Promise<KnowledgeBase[]>;
-  createKnowledgeEntry(entry: InsertKnowledgeBase): Promise<KnowledgeBase>;
   searchKnowledge(query: string, category?: string): Promise<KnowledgeBase[]>;
+  createKnowledgeEntry(entry: InsertKnowledgeBase): Promise<KnowledgeBase>;
   
   // Daily Briefings
+  getLatestBriefings(userId: string, limit?: number): Promise<DailyBriefing[]>;
   getDailyBriefing(userId: string, date: Date): Promise<DailyBriefing | undefined>;
   createDailyBriefing(briefing: InsertDailyBriefing): Promise<DailyBriefing>;
-  getLatestBriefings(userId: string, limit?: number): Promise<DailyBriefing[]>;
 }
 
-export class MemStorage implements IStorage {
-  private contacts: Map<string, Contact>;
-  private deals: Map<string, Deal>;
-  private activities: Map<string, Activity>;
-  private aiInsights: Map<string, AiInsight>;
-  private emailTemplates: Map<string, EmailTemplate>;
-  private metrics: Metrics | undefined;
-  
-  // Agentic feature storage
-  private users: Map<string, User>;
-  private notifications: Map<string, AgentNotification>;
-  private pipelineHealth: Map<string, PipelineHealth>;
-  private dataHygiene: Map<string, DataHygiene>;
-  private postCallActions: Map<string, PostCallAction>;
-  private knowledgeBase: Map<string, KnowledgeBase>;
-  private dailyBriefings: Map<string, DailyBriefing>;
-
-  constructor() {
-    this.contacts = new Map();
-    this.deals = new Map();
-    this.activities = new Map();
-    this.aiInsights = new Map();
-    this.emailTemplates = new Map();
-    
-    // Initialize agentic features
-    this.users = new Map();
-    this.notifications = new Map();
-    this.pipelineHealth = new Map();
-    this.dataHygiene = new Map();
-    this.postCallActions = new Map();
-    this.knowledgeBase = new Map();
-    this.dailyBriefings = new Map();
-    
-    this.initializeData();
-  }
-
-  private initializeData() {
-    // Initialize with current metrics
-    this.metrics = {
-      id: randomUUID(),
-      date: new Date(),
-      crmHealthScore: 87,
-      activeLeads: 142,
-      conversionRate: "24.3",
-      revenue: "84200",
-      dealsClosed: 23,
-      emailResponseRate: "31.2",
-      averageDealCycle: "18.5",
-    };
-
-    // Initialize sample contacts with real engagement data
-    const sampleContacts: Contact[] = [
-      {
-        id: randomUUID(),
-        name: "John Doe",
-        email: "john.doe@techcorp.com",
-        company: "TechCorp Inc.",
-        phone: "+1-555-0123",
-        score: 94,
-        engagementScore: 94,
-        status: "prospect",
-        source: "website",
-        lastInteraction: new Date(Date.now() - 1000 * 60 * 60 * 24), // 1 day ago
-        behavioralData: {
-          emailOpens: 8,
-          totalEmails: 10,
-          websiteVisits: 15,
-          contentDownloads: 3,
-          pricingPageViews: 3
-        },
-        createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 30),
-        updatedAt: new Date(),
-      },
-      {
-        id: randomUUID(),
-        name: "Sarah Miller",
-        email: "sarah.miller@innovatelab.com",
-        company: "InnovateLab",
-        phone: "+1-555-0124",
-        score: 87,
-        engagementScore: 87,
-        status: "prospect",
-        source: "referral",
-        lastInteraction: new Date(Date.now() - 1000 * 60 * 60 * 12), // 12 hours ago
-        behavioralData: {
-          emailOpens: 6,
-          totalEmails: 8,
-          websiteVisits: 8,
-          contentDownloads: 2,
-          whitepaperDownloads: 1
-        },
-        createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 15),
-        updatedAt: new Date(),
-      },
-      {
-        id: randomUUID(),
-        name: "Robert Johnson",
-        email: "robert.johnson@growthco.com",
-        company: "GrowthCo",
-        phone: "+1-555-0125",
-        score: 82,
-        engagementScore: 82,
-        status: "prospect",
-        source: "cold_outreach",
-        lastInteraction: new Date(Date.now() - 1000 * 60 * 60 * 48), // 2 days ago
-        behavioralData: {
-          emailOpens: 5,
-          totalEmails: 7,
-          websiteVisits: 12,
-          contentDownloads: 1,
-          meetingScheduled: true
-        },
-        createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7),
-        updatedAt: new Date(),
-      }
-    ];
-
-    sampleContacts.forEach(contact => {
-      this.contacts.set(contact.id, contact);
-    });
-
-    // Initialize sample deals
-    const contactIds = Array.from(this.contacts.keys());
-    const sampleDeals: Deal[] = [
-      {
-        id: randomUUID(),
-        contactId: contactIds[0],
-        title: "Enterprise Software License",
-        value: "45000",
-        stage: "proposal",
-        probability: 75,
-        expectedCloseDate: new Date(Date.now() + 1000 * 60 * 60 * 24 * 14),
-        actualCloseDate: null,
-        notes: "High-value enterprise deal, strong buying signals",
-        createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 20),
-        updatedAt: new Date(),
-      },
-      {
-        id: randomUUID(),
-        contactId: contactIds[1],
-        title: "Startup Package",
-        value: "12000",
-        stage: "qualification",
-        probability: 60,
-        expectedCloseDate: new Date(Date.now() + 1000 * 60 * 60 * 24 * 21),
-        actualCloseDate: null,
-        notes: "Growing startup, budget approved",
-        createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 10),
-        updatedAt: new Date(),
-      }
-    ];
-
-    sampleDeals.forEach(deal => {
-      this.deals.set(deal.id, deal);
-    });
-    
-    // Initialize sample users for agentic features
-    const sampleUsers: User[] = [
-      {
-        id: randomUUID(),
-        name: "Sarah Chen",
-        email: "sarah.chen@company.com",
-        role: "sales_manager",
-        preferences: {
-          notificationFrequency: "daily",
-          dashboardLayout: "compact"
-        },
-        lastLogin: new Date(),
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      }
-    ];
-    
-    sampleUsers.forEach(user => {
-      this.users.set(user.id, user);
-    });
-    
-    // Initialize sample pipeline health for deals
-    const dealIds = Array.from(this.deals.keys());
-    const samplePipelineHealth: PipelineHealth[] = [
-      {
-        id: randomUUID(),
-        dealId: dealIds[0],
-        healthStatus: "healthy",
-        riskScore: 25,
-        riskFactors: [],
-        stagnationDays: 3,
-        lastContactDate: new Date(Date.now() - 1000 * 60 * 60 * 24),
-        expectedProgressDate: new Date(Date.now() + 1000 * 60 * 60 * 24 * 7),
-        aiRecommendation: "Continue with proposal presentation next week",
-        lastAssessment: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: randomUUID(),
-        dealId: dealIds[1],
-        healthStatus: "at_risk",
-        riskScore: 65,
-        riskFactors: ["no_contact_7_days", "stage_duration_exceeded"],
-        stagnationDays: 8,
-        lastContactDate: new Date(Date.now() - 1000 * 60 * 60 * 24 * 8),
-        expectedProgressDate: new Date(Date.now() + 1000 * 60 * 60 * 24 * 3),
-        aiRecommendation: "Urgent: Schedule follow-up call to re-engage prospect",
-        lastAssessment: new Date(),
-        updatedAt: new Date(),
-      }
-    ];
-    
-    samplePipelineHealth.forEach(health => {
-      this.pipelineHealth.set(health.dealId, health);
-    });
-  }
-
+export class DatabaseStorage implements IStorage {
   // Contacts
   async getContacts(): Promise<Contact[]> {
-    return Array.from(this.contacts.values());
+    return await db.select().from(contacts).orderBy(desc(contacts.createdAt));
   }
 
   async getContact(id: string): Promise<Contact | undefined> {
-    return this.contacts.get(id);
+    const [contact] = await db.select().from(contacts).where(eq(contacts.id, id));
+    return contact || undefined;
   }
 
   async createContact(insertContact: InsertContact): Promise<Contact> {
-    const id = randomUUID();
-    const contact: Contact = {
-      ...insertContact,
-      id,
-      company: insertContact.company || null,
-      phone: insertContact.phone || null,
-      score: 0,
-      engagementScore: 0,
-      status: "active",
-      source: insertContact.source || null,
-      behavioralData: insertContact.behavioralData || null,
-      lastInteraction: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    this.contacts.set(id, contact);
+    const [contact] = await db
+      .insert(contacts)
+      .values({
+        ...insertContact,
+        behavioralData: insertContact.behavioralData || null,
+      })
+      .returning();
     return contact;
   }
 
-  async updateContact(id: string, updates: Partial<Contact>): Promise<Contact | undefined> {
-    const contact = this.contacts.get(id);
-    if (!contact) return undefined;
-    
-    const updated = { ...contact, ...updates, updatedAt: new Date() };
-    this.contacts.set(id, updated);
-    return updated;
+  async updateContact(id: string, contactUpdate: Partial<Contact>): Promise<Contact | undefined> {
+    const [contact] = await db
+      .update(contacts)
+      .set({ ...contactUpdate, updatedAt: new Date() })
+      .where(eq(contacts.id, id))
+      .returning();
+    return contact || undefined;
   }
 
-  async getTopScoredContacts(limit = 10): Promise<Contact[]> {
-    return Array.from(this.contacts.values())
-      .sort((a, b) => (b.score || 0) - (a.score || 0))
-      .slice(0, limit);
+  async getTopScoredContacts(limit: number = 10): Promise<Contact[]> {
+    return await db
+      .select()
+      .from(contacts)
+      .orderBy(desc(contacts.score))
+      .limit(limit);
   }
 
   // Deals
   async getDeals(): Promise<Deal[]> {
-    return Array.from(this.deals.values());
+    return await db.select().from(deals).orderBy(desc(deals.createdAt));
   }
 
   async getDeal(id: string): Promise<Deal | undefined> {
-    return this.deals.get(id);
+    const [deal] = await db.select().from(deals).where(eq(deals.id, id));
+    return deal || undefined;
   }
 
   async createDeal(insertDeal: InsertDeal): Promise<Deal> {
-    const id = randomUUID();
-    const deal: Deal = {
-      ...insertDeal,
-      id,
-      probability: insertDeal.probability || 0,
-      expectedCloseDate: insertDeal.expectedCloseDate || null,
-      notes: insertDeal.notes || null,
-      actualCloseDate: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    this.deals.set(id, deal);
+    const [deal] = await db
+      .insert(deals)
+      .values(insertDeal)
+      .returning();
     return deal;
   }
 
-  async updateDeal(id: string, updates: Partial<Deal>): Promise<Deal | undefined> {
-    const deal = this.deals.get(id);
-    if (!deal) return undefined;
-    
-    const updated = { ...deal, ...updates, updatedAt: new Date() };
-    this.deals.set(id, updated);
-    return updated;
+  async updateDeal(id: string, dealUpdate: Partial<Deal>): Promise<Deal | undefined> {
+    const [deal] = await db
+      .update(deals)
+      .set({ ...dealUpdate, updatedAt: new Date() })
+      .where(eq(deals.id, id))
+      .returning();
+    return deal || undefined;
   }
 
   async getDealsByStage(): Promise<Record<string, Deal[]>> {
-    const deals = Array.from(this.deals.values());
-    const stages = {
-      prospecting: deals.filter(d => d.stage === "prospecting"),
-      qualification: deals.filter(d => d.stage === "qualification"),
-      proposal: deals.filter(d => d.stage === "proposal"),
-      negotiation: deals.filter(d => d.stage === "negotiation"),
-    };
-    return stages;
+    const allDeals = await this.getDeals();
+    const dealsByStage: Record<string, Deal[]> = {};
+    
+    for (const deal of allDeals) {
+      if (!dealsByStage[deal.stage]) {
+        dealsByStage[deal.stage] = [];
+      }
+      dealsByStage[deal.stage].push(deal);
+    }
+    
+    return dealsByStage;
   }
 
   async getDealsByContact(contactId: string): Promise<Deal[]> {
-    return Array.from(this.deals.values()).filter(d => d.contactId === contactId);
+    return await db
+      .select()
+      .from(deals)
+      .where(eq(deals.contactId, contactId))
+      .orderBy(desc(deals.createdAt));
   }
 
   // Activities
   async getActivities(): Promise<Activity[]> {
-    return Array.from(this.activities.values());
+    return await db.select().from(activities).orderBy(desc(activities.createdAt));
   }
 
   async getActivity(id: string): Promise<Activity | undefined> {
-    return this.activities.get(id);
+    const [activity] = await db.select().from(activities).where(eq(activities.id, id));
+    return activity || undefined;
   }
 
   async createActivity(insertActivity: InsertActivity): Promise<Activity> {
-    const id = randomUUID();
-    const activity: Activity = {
-      ...insertActivity,
-      id,
-      dealId: insertActivity.dealId || null,
-      subject: insertActivity.subject || null,
-      content: insertActivity.content || null,
-      scheduledAt: insertActivity.scheduledAt || null,
-      completedAt: null,
-      createdAt: new Date(),
-    };
-    this.activities.set(id, activity);
+    const [activity] = await db
+      .insert(activities)
+      .values(insertActivity)
+      .returning();
     return activity;
   }
 
   async getActivitiesByContact(contactId: string): Promise<Activity[]> {
-    return Array.from(this.activities.values()).filter(a => a.contactId === contactId);
+    return await db
+      .select()
+      .from(activities)
+      .where(eq(activities.contactId, contactId))
+      .orderBy(desc(activities.createdAt));
   }
 
   // AI Insights
   async getAiInsights(): Promise<AiInsight[]> {
-    return Array.from(this.aiInsights.values());
+    return await db.select().from(aiInsights).orderBy(desc(aiInsights.createdAt));
   }
 
   async getAiInsight(id: string): Promise<AiInsight | undefined> {
-    return this.aiInsights.get(id);
+    const [insight] = await db.select().from(aiInsights).where(eq(aiInsights.id, id));
+    return insight || undefined;
   }
 
   async createAiInsight(insertInsight: InsertAiInsight): Promise<AiInsight> {
-    const id = randomUUID();
-    const insight: AiInsight = {
-      ...insertInsight,
-      id,
-      contactId: insertInsight.contactId || null,
-      dealId: insertInsight.dealId || null,
-      priority: insertInsight.priority || "medium",
-      metadata: insertInsight.metadata || null,
-      actionable: true,
-      isRead: false,
-      createdAt: new Date(),
-    };
-    this.aiInsights.set(id, insight);
+    const [insight] = await db
+      .insert(aiInsights)
+      .values(insertInsight)
+      .returning();
     return insight;
   }
 
   async markInsightAsRead(id: string): Promise<void> {
-    const insight = this.aiInsights.get(id);
-    if (insight) {
-      insight.isRead = true;
-      this.aiInsights.set(id, insight);
-    }
+    await db
+      .update(aiInsights)
+      .set({ isRead: true })
+      .where(eq(aiInsights.id, id));
   }
 
   async getUnreadInsights(): Promise<AiInsight[]> {
-    return Array.from(this.aiInsights.values()).filter(i => !i.isRead);
+    return await db
+      .select()
+      .from(aiInsights)
+      .where(eq(aiInsights.isRead, false))
+      .orderBy(desc(aiInsights.createdAt));
   }
 
   // Email Templates
   async getEmailTemplates(): Promise<EmailTemplate[]> {
-    return Array.from(this.emailTemplates.values());
+    return await db.select().from(emailTemplates).orderBy(desc(emailTemplates.createdAt));
   }
 
   async createEmailTemplate(insertTemplate: InsertEmailTemplate): Promise<EmailTemplate> {
-    const id = randomUUID();
-    const template: EmailTemplate = {
-      ...insertTemplate,
-      id,
-      generatedBy: "ai",
-      createdAt: new Date(),
-    };
-    this.emailTemplates.set(id, template);
+    const [template] = await db
+      .insert(emailTemplates)
+      .values(insertTemplate)
+      .returning();
     return template;
   }
 
   async getEmailTemplatesByContact(contactId: string): Promise<EmailTemplate[]> {
-    return Array.from(this.emailTemplates.values()).filter(t => t.contactId === contactId);
+    return await db
+      .select()
+      .from(emailTemplates)
+      .where(eq(emailTemplates.contactId, contactId))
+      .orderBy(desc(emailTemplates.createdAt));
   }
 
   // Metrics
   async getCurrentMetrics(): Promise<Metrics | undefined> {
-    return this.metrics;
+    const [metric] = await db.select().from(metrics).orderBy(desc(metrics.date)).limit(1);
+    return metric || undefined;
   }
 
-  async updateMetrics(updates: Partial<Metrics>): Promise<Metrics> {
-    this.metrics = {
-      ...this.metrics!,
-      ...updates,
-      date: new Date(),
-    };
-    return this.metrics;
+  async updateMetrics(metricsUpdate: Partial<Metrics>): Promise<Metrics> {
+    const existingMetrics = await this.getCurrentMetrics();
+    
+    if (existingMetrics) {
+      const [updated] = await db
+        .update(metrics)
+        .set({ ...metricsUpdate, date: new Date() })
+        .where(eq(metrics.id, existingMetrics.id))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db
+        .insert(metrics)
+        .values({
+          date: new Date(),
+          crmHealthScore: 0,
+          activeLeads: 0,
+          conversionRate: "0",
+          revenue: "0",
+          dealsClosed: 0,
+          ...metricsUpdate,
+        })
+        .returning();
+      return created;
+    }
   }
-  
-  // AGENTIC CRM FEATURES IMPLEMENTATION
-  
+
   // Users
   async getUsers(): Promise<User[]> {
-    return Array.from(this.users.values());
+    return await db.select().from(users).orderBy(desc(users.createdAt));
   }
-  
+
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
   }
-  
+
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = {
-      ...insertUser,
-      id,
-      role: insertUser.role || "sales_rep",
-      preferences: insertUser.preferences || null,
-      lastLogin: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    this.users.set(id, user);
+    const [user] = await db
+      .insert(users)
+      .values(insertUser)
+      .returning();
     return user;
   }
-  
-  async updateUser(id: string, updates: Partial<User>): Promise<User | undefined> {
-    const user = this.users.get(id);
-    if (!user) return undefined;
-    
-    const updated = { ...user, ...updates, updatedAt: new Date() };
-    this.users.set(id, updated);
-    return updated;
+
+  async updateUser(id: string, userUpdate: Partial<User>): Promise<User | undefined> {
+    const [user] = await db
+      .update(users)
+      .set({ ...userUpdate, updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning();
+    return user || undefined;
   }
-  
+
   // Agent Notifications
   async getNotifications(userId?: string): Promise<AgentNotification[]> {
-    const notifications = Array.from(this.notifications.values());
     if (userId) {
-      return notifications.filter(n => n.userId === userId);
+      return await db
+        .select()
+        .from(agentNotifications)
+        .where(eq(agentNotifications.userId, userId))
+        .orderBy(desc(agentNotifications.createdAt));
     }
-    return notifications;
+    return await db.select().from(agentNotifications).orderBy(desc(agentNotifications.createdAt));
   }
-  
-  async getNotification(id: string): Promise<AgentNotification | undefined> {
-    return this.notifications.get(id);
+
+  async getUnreadNotifications(userId: string): Promise<AgentNotification[]> {
+    return await db
+      .select()
+      .from(agentNotifications)
+      .where(and(
+        eq(agentNotifications.userId, userId),
+        eq(agentNotifications.isRead, false)
+      ))
+      .orderBy(desc(agentNotifications.createdAt));
   }
-  
+
   async createNotification(insertNotification: InsertAgentNotification): Promise<AgentNotification> {
-    const id = randomUUID();
-    const notification: AgentNotification = {
-      ...insertNotification,
-      id,
-      priority: insertNotification.priority || "medium",
-      actionRequired: insertNotification.actionRequired || false,
-      metadata: insertNotification.metadata || null,
-      deliveryMethod: insertNotification.deliveryMethod || "dashboard",
-      scheduledFor: insertNotification.scheduledFor || null,
-      isRead: false,
-      createdAt: new Date(),
-    };
-    this.notifications.set(id, notification);
+    const [notification] = await db
+      .insert(agentNotifications)
+      .values(insertNotification)
+      .returning();
     return notification;
   }
-  
+
   async markNotificationRead(id: string): Promise<void> {
-    const notification = this.notifications.get(id);
-    if (notification) {
-      notification.isRead = true;
-      this.notifications.set(id, notification);
-    }
+    await db
+      .update(agentNotifications)
+      .set({ isRead: true })
+      .where(eq(agentNotifications.id, id));
   }
-  
-  async getUnreadNotifications(userId: string): Promise<AgentNotification[]> {
-    return Array.from(this.notifications.values())
-      .filter(n => n.userId === userId && !n.isRead);
-  }
-  
+
   // Pipeline Health
   async getPipelineHealth(): Promise<PipelineHealth[]> {
-    return Array.from(this.pipelineHealth.values());
+    return await db.select().from(pipelineHealth).orderBy(desc(pipelineHealth.lastAssessment));
   }
-  
-  async getDealHealth(dealId: string): Promise<PipelineHealth | undefined> {
-    return this.pipelineHealth.get(dealId);
-  }
-  
-  async updateDealHealth(dealId: string, updates: Partial<PipelineHealth>): Promise<PipelineHealth> {
-    const existing = this.pipelineHealth.get(dealId);
-    const health: PipelineHealth = {
-      ...existing,
-      ...updates,
-      id: existing?.id || randomUUID(),
-      dealId,
-      updatedAt: new Date(),
-    } as PipelineHealth;
-    
-    this.pipelineHealth.set(dealId, health);
-    return health;
-  }
-  
+
   async getAtRiskDeals(): Promise<PipelineHealth[]> {
-    return Array.from(this.pipelineHealth.values())
-      .filter(h => h.healthStatus === "at_risk" || h.healthStatus === "critical");
+    return await db
+      .select()
+      .from(pipelineHealth)
+      .where(gte(pipelineHealth.riskScore, 70))
+      .orderBy(desc(pipelineHealth.riskScore));
   }
-  
-  // Data Hygiene (Basic implementations)
+
+  async getDealHealth(dealId: string): Promise<PipelineHealth | undefined> {
+    const [health] = await db
+      .select()
+      .from(pipelineHealth)
+      .where(eq(pipelineHealth.dealId, dealId));
+    return health || undefined;
+  }
+
+  async updateDealHealth(dealId: string, updates: Partial<PipelineHealth>): Promise<PipelineHealth | undefined> {
+    const [health] = await db
+      .update(pipelineHealth)
+      .set({ ...updates, lastAssessment: new Date() })
+      .where(eq(pipelineHealth.dealId, dealId))
+      .returning();
+    return health || undefined;
+  }
+
+  // Data Hygiene
   async getDataHygieneIssues(): Promise<DataHygiene[]> {
-    return Array.from(this.dataHygiene.values());
+    return await db.select().from(dataHygiene).orderBy(desc(dataHygiene.createdAt));
   }
-  
+
+  async getUnresolvedIssues(): Promise<DataHygiene[]> {
+    return await db
+      .select()
+      .from(dataHygiene)
+      .where(eq(dataHygiene.isResolved, false))
+      .orderBy(desc(dataHygiene.createdAt));
+  }
+
   async createHygieneIssue(insertIssue: InsertDataHygiene): Promise<DataHygiene> {
-    const id = randomUUID();
-    const issue: DataHygiene = {
-      ...insertIssue,
-      id,
-      severity: insertIssue.severity || "medium",
-      autoFixable: insertIssue.autoFixable || false,
-      isResolved: false,
-      resolvedBy: null,
-      resolvedAt: null,
-      createdAt: new Date(),
-    };
-    this.dataHygiene.set(id, issue);
+    const [issue] = await db
+      .insert(dataHygiene)
+      .values(insertIssue)
+      .returning();
     return issue;
   }
-  
+
   async resolveHygieneIssue(id: string, resolvedBy: string): Promise<void> {
-    const issue = this.dataHygiene.get(id);
-    if (issue) {
-      issue.isResolved = true;
-      issue.resolvedBy = resolvedBy;
-      issue.resolvedAt = new Date();
-      this.dataHygiene.set(id, issue);
-    }
+    await db
+      .update(dataHygiene)
+      .set({ 
+        isResolved: true, 
+        resolvedAt: new Date(),
+        resolvedBy 
+      })
+      .where(eq(dataHygiene.id, id));
   }
-  
-  async getUnresolvedIssues(): Promise<DataHygiene[]> {
-    return Array.from(this.dataHygiene.values())
-      .filter(i => !i.isResolved);
-  }
-  
-  // Post-Call Actions (Basic implementations)
+
+  // Post-Call Actions
   async getPostCallActions(): Promise<PostCallAction[]> {
-    return Array.from(this.postCallActions.values());
+    return await db.select().from(postCallActions).orderBy(desc(postCallActions.createdAt));
   }
-  
+
+  async getActionsByContact(contactId: string): Promise<PostCallAction[]> {
+    return await db
+      .select()
+      .from(postCallActions)
+      .where(eq(postCallActions.contactId, contactId))
+      .orderBy(desc(postCallActions.createdAt));
+  }
+
   async createPostCallAction(insertAction: InsertPostCallAction): Promise<PostCallAction> {
-    const id = randomUUID();
-    const action: PostCallAction = {
-      ...insertAction,
-      id,
-      dealId: insertAction.dealId || null,
-      priority: insertAction.priority || "medium",
-      dueDate: insertAction.dueDate || null,
-      aiGenerated: true,
-      isCompleted: false,
-      completedAt: null,
-      createdAt: new Date(),
-    };
-    this.postCallActions.set(id, action);
+    const [action] = await db
+      .insert(postCallActions)
+      .values(insertAction)
+      .returning();
     return action;
   }
-  
-  async getActionsByContact(contactId: string): Promise<PostCallAction[]> {
-    return Array.from(this.postCallActions.values())
-      .filter(a => a.contactId === contactId);
-  }
-  
+
   async completeAction(id: string): Promise<void> {
-    const action = this.postCallActions.get(id);
-    if (action) {
-      action.isCompleted = true;
-      action.completedAt = new Date();
-      this.postCallActions.set(id, action);
-    }
+    await db
+      .update(postCallActions)
+      .set({ 
+        isCompleted: true, 
+        completedAt: new Date() 
+      })
+      .where(eq(postCallActions.id, id));
   }
-  
-  // Knowledge Base (Basic implementations)
+
+  // Knowledge Base
   async getKnowledgeBase(): Promise<KnowledgeBase[]> {
-    return Array.from(this.knowledgeBase.values());
+    return await db.select().from(knowledgeBase).orderBy(desc(knowledgeBase.createdAt));
   }
-  
+
+  async searchKnowledge(query: string, category?: string): Promise<KnowledgeBase[]> {
+    let whereCondition = or(
+      sql`${knowledgeBase.title} ILIKE ${'%' + query + '%'}`,
+      sql`${knowledgeBase.content} ILIKE ${'%' + query + '%'}`,
+      sql`${knowledgeBase.tags} ILIKE ${'%' + query + '%'}`
+    );
+
+    if (category) {
+      whereCondition = and(
+        whereCondition,
+        eq(knowledgeBase.category, category)
+      );
+    }
+
+    return await db
+      .select()
+      .from(knowledgeBase)
+      .where(whereCondition)
+      .orderBy(desc(knowledgeBase.createdAt));
+  }
+
   async createKnowledgeEntry(insertEntry: InsertKnowledgeBase): Promise<KnowledgeBase> {
-    const id = randomUUID();
-    const entry: KnowledgeBase = {
-      ...insertEntry,
-      id,
-      tags: insertEntry.tags || null,
-      embedding: insertEntry.embedding || null,
-      createdBy: insertEntry.createdBy || null,
-      isActive: true,
-      version: 1,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    this.knowledgeBase.set(id, entry);
+    const [entry] = await db
+      .insert(knowledgeBase)
+      .values(insertEntry)
+      .returning();
     return entry;
   }
-  
-  async searchKnowledge(query: string, category?: string): Promise<KnowledgeBase[]> {
-    const entries = Array.from(this.knowledgeBase.values())
-      .filter(e => e.isActive);
-    
-    if (category) {
-      return entries.filter(e => e.category === category && 
-        (e.title.toLowerCase().includes(query.toLowerCase()) ||
-         e.content.toLowerCase().includes(query.toLowerCase())));
-    }
-    
-    return entries.filter(e => 
-      e.title.toLowerCase().includes(query.toLowerCase()) ||
-      e.content.toLowerCase().includes(query.toLowerCase()));
+
+  // Daily Briefings
+  async getLatestBriefings(userId: string, limit: number = 7): Promise<DailyBriefing[]> {
+    return await db
+      .select()
+      .from(dailyBriefings)
+      .where(eq(dailyBriefings.userId, userId))
+      .orderBy(desc(dailyBriefings.date))
+      .limit(limit);
   }
-  
-  // Daily Briefings (Basic implementations)
+
   async getDailyBriefing(userId: string, date: Date): Promise<DailyBriefing | undefined> {
-    return Array.from(this.dailyBriefings.values())
-      .find(b => b.userId === userId && 
-        b.date.toDateString() === date.toDateString());
+    const startOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const endOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+    
+    const [briefing] = await db
+      .select()
+      .from(dailyBriefings)
+      .where(and(
+        eq(dailyBriefings.userId, userId),
+        gte(dailyBriefings.date, startOfDay),
+        lte(dailyBriefings.date, endOfDay)
+      ));
+    return briefing || undefined;
   }
-  
+
   async createDailyBriefing(insertBriefing: InsertDailyBriefing): Promise<DailyBriefing> {
-    const id = randomUUID();
-    const briefing: DailyBriefing = {
-      ...insertBriefing,
-      id,
-      topDeals: insertBriefing.topDeals || null,
-      atRiskDeals: insertBriefing.atRiskDeals || null,
-      suggestions: insertBriefing.suggestions || null,
-      kpis: insertBriefing.kpis || null,
-      generatedAt: new Date(),
-    };
-    this.dailyBriefings.set(id, briefing);
+    const [briefing] = await db
+      .insert(dailyBriefings)
+      .values(insertBriefing)
+      .returning();
     return briefing;
-  }
-  
-  async getLatestBriefings(userId: string, limit = 7): Promise<DailyBriefing[]> {
-    return Array.from(this.dailyBriefings.values())
-      .filter(b => b.userId === userId)
-      .sort((a, b) => b.date.getTime() - a.date.getTime())
-      .slice(0, limit);
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

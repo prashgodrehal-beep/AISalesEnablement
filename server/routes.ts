@@ -310,6 +310,138 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // AI-powered bulk actions
+  app.post("/api/ai/analyze-pipeline", async (req, res) => {
+    try {
+      const deals = await storage.getDeals();
+      const notifications = [];
+      
+      for (const deal of deals) {
+        const health = await storage.getDealHealth(deal.id);
+        if (health && health.riskScore && health.riskScore > 60) {
+          // Create high-priority notification for at-risk deals
+          const notification = await storage.createNotification({
+            userId: 'system', // This would be dynamic based on deal owner
+            type: 'deal_alert',
+            title: `Deal at Risk: ${deal.title}`,
+            message: `${deal.title} (${deal.value}) has been identified as at-risk with ${health.stagnationDays} days of stagnation`,
+            priority: 'high',
+            actionRequired: true,
+            metadata: { dealId: deal.id, riskScore: health.riskScore }
+          });
+          notifications.push(notification);
+        }
+      }
+      
+      res.json({ analyzed: deals.length, notifications: notifications.length, alerts: notifications });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to analyze pipeline", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post("/api/ai/generate-daily-actions", async (req, res) => {
+    try {
+      const { userId } = req.body;
+      const contacts = await storage.getContacts();
+      const deals = await storage.getDeals();
+      const actions = [];
+      
+      // Generate follow-up actions for stale contacts
+      const staleContacts = contacts.filter(c => {
+        const lastInteraction = c.lastInteraction ? new Date(c.lastInteraction) : null;
+        const daysSince = lastInteraction ? (Date.now() - lastInteraction.getTime()) / (1000 * 60 * 60 * 24) : 999;
+        return daysSince > 7;
+      });
+      
+      for (const contact of staleContacts.slice(0, 3)) {
+        const notification = await storage.createNotification({
+          userId: userId || 'system',
+          type: 'follow_up_reminder',
+          title: `Follow-up Required: ${contact.name}`,
+          message: `${contact.name} from ${contact.company} hasn't been contacted in over 7 days`,
+          priority: 'medium',
+          actionRequired: true,
+          metadata: { contactId: contact.id, daysSinceContact: 7 }
+        });
+        actions.push(notification);
+      }
+      
+      res.json({ generated: actions.length, actions });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to generate daily actions", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Data hygiene analysis endpoint
+  app.post("/api/data-hygiene/analyze", async (req, res) => {
+    try {
+      const contacts = await storage.getContacts();
+      const deals = await storage.getDeals();
+      const issues = [];
+      
+      // Check for missing contact information
+      for (const contact of contacts) {
+        if (!contact.email) {
+          const issue = await storage.createHygieneIssue({
+            recordType: 'contact',
+            recordId: contact.id,
+            issueType: 'missing_email',
+            severity: 'high',
+            description: `Contact ${contact.name} is missing email address`,
+            autoFixable: false
+          });
+          issues.push(issue);
+        }
+        
+        if (!contact.phone) {
+          const issue = await storage.createHygieneIssue({
+            recordType: 'contact',
+            recordId: contact.id,
+            issueType: 'missing_phone',
+            severity: 'medium',
+            description: `Contact ${contact.name} is missing phone number`,
+            autoFixable: false
+          });
+          issues.push(issue);
+        }
+        
+        if (!contact.company) {
+          const issue = await storage.createHygieneIssue({
+            recordType: 'contact',
+            recordId: contact.id,
+            issueType: 'missing_company',
+            severity: 'medium',
+            description: `Contact ${contact.name} is missing company information`,
+            autoFixable: false
+          });
+          issues.push(issue);
+        }
+      }
+      
+      // Check for stale deals
+      for (const deal of deals) {
+        const lastUpdate = deal.updatedAt ? new Date(deal.updatedAt) : new Date(deal.createdAt);
+        const daysSinceUpdate = (Date.now() - lastUpdate.getTime()) / (1000 * 60 * 60 * 24);
+        
+        if (daysSinceUpdate > 30 && deal.stage !== 'closed_won' && deal.stage !== 'closed_lost') {
+          const issue = await storage.createHygieneIssue({
+            recordType: 'deal',
+            recordId: deal.id,
+            issueType: 'stale_data',
+            severity: 'medium',
+            description: `Deal ${deal.title} hasn't been updated in ${Math.round(daysSinceUpdate)} days`,
+            autoFixable: false
+          });
+          issues.push(issue);
+        }
+      }
+      
+      res.json({ analyzed: { contacts: contacts.length, deals: deals.length }, issues: issues.length, newIssues: issues });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to analyze data hygiene", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
   // AGENTIC CRM FEATURES API ROUTES
 
   // Users endpoints
