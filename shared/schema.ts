@@ -81,6 +81,109 @@ export const metrics = pgTable("metrics", {
   averageDealCycle: decimal("average_deal_cycle", { precision: 5, scale: 1 }).default("0"),
 });
 
+// AGENTIC CRM FEATURES
+
+// Users table for sales team management
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  role: text("role").default("sales_rep"), // sales_rep, sales_manager, admin
+  preferences: json("preferences"), // notification preferences, dashboard config
+  lastLogin: timestamp("last_login"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Agent notifications/briefings
+export const agentNotifications = pgTable("agent_notifications", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  type: text("type").notNull(), // daily_briefing, deal_alert, follow_up_reminder, hygiene_alert
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  priority: text("priority").default("medium"), // high, medium, low
+  actionRequired: boolean("action_required").default(false),
+  metadata: json("metadata"), // deal_id, contact_id, etc.
+  isRead: boolean("is_read").default(false),
+  deliveryMethod: text("delivery_method").default("dashboard"), // dashboard, email, slack
+  scheduledFor: timestamp("scheduled_for"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Pipeline health tracking
+export const pipelineHealth = pgTable("pipeline_health", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  dealId: varchar("deal_id").notNull().unique(),
+  healthStatus: text("health_status").notNull(), // healthy, at_risk, critical
+  riskScore: integer("risk_score").default(0), // 0-100
+  riskFactors: json("risk_factors"), // ["no_contact_7_days", "stage_duration_exceeded"]
+  stagnationDays: integer("stagnation_days").default(0),
+  lastContactDate: timestamp("last_contact_date"),
+  expectedProgressDate: timestamp("expected_progress_date"),
+  aiRecommendation: text("ai_recommendation"),
+  lastAssessment: timestamp("last_assessment").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// CRM Data hygiene tracking
+export const dataHygiene = pgTable("data_hygiene", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  recordType: text("record_type").notNull(), // contact, deal, activity
+  recordId: varchar("record_id").notNull(),
+  issueType: text("issue_type").notNull(), // missing_email, missing_phone, duplicate, stale_data
+  severity: text("severity").default("medium"), // high, medium, low
+  description: text("description").notNull(),
+  autoFixable: boolean("auto_fixable").default(false),
+  isResolved: boolean("is_resolved").default(false),
+  resolvedBy: varchar("resolved_by"),
+  resolvedAt: timestamp("resolved_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Post-call action suggestions
+export const postCallActions = pgTable("post_call_actions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  activityId: varchar("activity_id").notNull(), // linked to call activity
+  contactId: varchar("contact_id").notNull(),
+  dealId: varchar("deal_id"),
+  actionType: text("action_type").notNull(), // follow_up_email, schedule_demo, update_deal, send_proposal
+  suggestion: text("suggestion").notNull(),
+  aiGenerated: boolean("ai_generated").default(true),
+  priority: text("priority").default("medium"),
+  dueDate: timestamp("due_date"),
+  isCompleted: boolean("is_completed").default(false),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Company knowledge base for AI training
+export const knowledgeBase = pgTable("knowledge_base", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  category: text("category").notNull(), // product_info, case_studies, objections, email_templates, competitor_analysis
+  tags: json("tags"), // searchable tags for retrieval
+  embedding: json("embedding"), // vector embedding for RAG
+  isActive: boolean("is_active").default(true),
+  version: integer("version").default(1),
+  createdBy: varchar("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Daily briefing summaries
+export const dailyBriefings = pgTable("daily_briefings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  date: timestamp("date").notNull(),
+  topDeals: json("top_deals"), // top 3 deals to follow up
+  atRiskDeals: json("at_risk_deals"), // deals at risk
+  suggestions: json("suggestions"), // AI suggestions for the day
+  kpis: json("kpis"), // key performance indicators
+  generatedAt: timestamp("generated_at").defaultNow(),
+});
+
 // Insert schemas
 export const insertContactSchema = createInsertSchema(contacts).pick({
   name: true,
@@ -127,6 +230,74 @@ export const insertEmailTemplateSchema = createInsertSchema(emailTemplates).pick
   type: true,
 });
 
+// Agentic feature insert schemas
+export const insertUserSchema = createInsertSchema(users).pick({
+  name: true,
+  email: true,
+  role: true,
+  preferences: true,
+});
+
+export const insertAgentNotificationSchema = createInsertSchema(agentNotifications).pick({
+  userId: true,
+  type: true,
+  title: true,
+  message: true,
+  priority: true,
+  actionRequired: true,
+  metadata: true,
+  deliveryMethod: true,
+  scheduledFor: true,
+});
+
+export const insertPipelineHealthSchema = createInsertSchema(pipelineHealth).pick({
+  dealId: true,
+  healthStatus: true,
+  riskScore: true,
+  riskFactors: true,
+  stagnationDays: true,
+  lastContactDate: true,
+  expectedProgressDate: true,
+  aiRecommendation: true,
+});
+
+export const insertDataHygieneSchema = createInsertSchema(dataHygiene).pick({
+  recordType: true,
+  recordId: true,
+  issueType: true,
+  severity: true,
+  description: true,
+  autoFixable: true,
+});
+
+export const insertPostCallActionSchema = createInsertSchema(postCallActions).pick({
+  activityId: true,
+  contactId: true,
+  dealId: true,
+  actionType: true,
+  suggestion: true,
+  priority: true,
+  dueDate: true,
+});
+
+export const insertKnowledgeBaseSchema = createInsertSchema(knowledgeBase).pick({
+  title: true,
+  content: true,
+  category: true,
+  tags: true,
+  embedding: true,
+  createdBy: true,
+});
+
+export const insertDailyBriefingSchema = createInsertSchema(dailyBriefings).pick({
+  userId: true,
+  date: true,
+  topDeals: true,
+  atRiskDeals: true,
+  suggestions: true,
+  kpis: true,
+});
+
 // Types
 export type Contact = typeof contacts.$inferSelect;
 export type InsertContact = z.infer<typeof insertContactSchema>;
@@ -139,3 +310,19 @@ export type InsertAiInsight = z.infer<typeof insertAiInsightSchema>;
 export type EmailTemplate = typeof emailTemplates.$inferSelect;
 export type InsertEmailTemplate = z.infer<typeof insertEmailTemplateSchema>;
 export type Metrics = typeof metrics.$inferSelect;
+
+// Agentic feature types
+export type User = typeof users.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type AgentNotification = typeof agentNotifications.$inferSelect;
+export type InsertAgentNotification = z.infer<typeof insertAgentNotificationSchema>;
+export type PipelineHealth = typeof pipelineHealth.$inferSelect;
+export type InsertPipelineHealth = z.infer<typeof insertPipelineHealthSchema>;
+export type DataHygiene = typeof dataHygiene.$inferSelect;
+export type InsertDataHygiene = z.infer<typeof insertDataHygieneSchema>;
+export type PostCallAction = typeof postCallActions.$inferSelect;
+export type InsertPostCallAction = z.infer<typeof insertPostCallActionSchema>;
+export type KnowledgeBase = typeof knowledgeBase.$inferSelect;
+export type InsertKnowledgeBase = z.infer<typeof insertKnowledgeBaseSchema>;
+export type DailyBriefing = typeof dailyBriefings.$inferSelect;
+export type InsertDailyBriefing = z.infer<typeof insertDailyBriefingSchema>;

@@ -2,7 +2,18 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { openaiService } from "./services/openai";
-import { insertContactSchema, insertDealSchema, insertActivitySchema } from "@shared/schema";
+import { 
+  insertContactSchema, 
+  insertDealSchema, 
+  insertActivitySchema,
+  insertUserSchema,
+  insertAgentNotificationSchema,
+  insertPipelineHealthSchema,
+  insertDataHygieneSchema,
+  insertPostCallActionSchema,
+  insertKnowledgeBaseSchema,
+  insertDailyBriefingSchema
+} from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Contacts endpoints
@@ -296,6 +307,303 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(metrics);
     } catch (error) {
       res.status(500).json({ message: "Failed to refresh metrics", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // AGENTIC CRM FEATURES API ROUTES
+
+  // Users endpoints
+  app.get("/api/users", async (req, res) => {
+    try {
+      const users = await storage.getUsers();
+      res.json(users);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch users" });
+    }
+  });
+
+  app.get("/api/users/:id", async (req, res) => {
+    try {
+      const user = await storage.getUser(req.params.id);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      res.json(user);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
+  app.post("/api/users", async (req, res) => {
+    try {
+      const validatedData = insertUserSchema.parse(req.body);
+      const user = await storage.createUser(validatedData);
+      res.status(201).json(user);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid user data", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Agent Notifications endpoints
+  app.get("/api/notifications", async (req, res) => {
+    try {
+      const userId = req.query.userId as string;
+      const notifications = await storage.getNotifications(userId);
+      res.json(notifications);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch notifications" });
+    }
+  });
+
+  app.get("/api/notifications/unread/:userId", async (req, res) => {
+    try {
+      const notifications = await storage.getUnreadNotifications(req.params.userId);
+      res.json(notifications);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch unread notifications" });
+    }
+  });
+
+  app.post("/api/notifications", async (req, res) => {
+    try {
+      const validatedData = insertAgentNotificationSchema.parse(req.body);
+      const notification = await storage.createNotification(validatedData);
+      res.status(201).json(notification);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid notification data", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.put("/api/notifications/:id/read", async (req, res) => {
+    try {
+      await storage.markNotificationRead(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to mark notification as read" });
+    }
+  });
+
+  // Pipeline Health endpoints
+  app.get("/api/pipeline-health", async (req, res) => {
+    try {
+      const pipelineHealth = await storage.getPipelineHealth();
+      res.json(pipelineHealth);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch pipeline health" });
+    }
+  });
+
+  app.get("/api/pipeline-health/at-risk", async (req, res) => {
+    try {
+      const atRiskDeals = await storage.getAtRiskDeals();
+      res.json(atRiskDeals);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch at-risk deals" });
+    }
+  });
+
+  app.get("/api/pipeline-health/:dealId", async (req, res) => {
+    try {
+      const health = await storage.getDealHealth(req.params.dealId);
+      if (!health) {
+        return res.status(404).json({ message: "Deal health not found" });
+      }
+      res.json(health);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch deal health" });
+    }
+  });
+
+  app.put("/api/pipeline-health/:dealId", async (req, res) => {
+    try {
+      const updates = req.body;
+      const health = await storage.updateDealHealth(req.params.dealId, updates);
+      res.json(health);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update deal health" });
+    }
+  });
+
+  // Data Hygiene endpoints
+  app.get("/api/data-hygiene", async (req, res) => {
+    try {
+      const issues = await storage.getDataHygieneIssues();
+      res.json(issues);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch hygiene issues" });
+    }
+  });
+
+  app.get("/api/data-hygiene/unresolved", async (req, res) => {
+    try {
+      const issues = await storage.getUnresolvedIssues();
+      res.json(issues);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch unresolved issues" });
+    }
+  });
+
+  app.post("/api/data-hygiene", async (req, res) => {
+    try {
+      const validatedData = insertDataHygieneSchema.parse(req.body);
+      const issue = await storage.createHygieneIssue(validatedData);
+      res.status(201).json(issue);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid hygiene issue data", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.put("/api/data-hygiene/:id/resolve", async (req, res) => {
+    try {
+      const { resolvedBy } = req.body;
+      await storage.resolveHygieneIssue(req.params.id, resolvedBy);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to resolve hygiene issue" });
+    }
+  });
+
+  // Post-Call Actions endpoints
+  app.get("/api/post-call-actions", async (req, res) => {
+    try {
+      const actions = await storage.getPostCallActions();
+      res.json(actions);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch post-call actions" });
+    }
+  });
+
+  app.get("/api/post-call-actions/contact/:contactId", async (req, res) => {
+    try {
+      const actions = await storage.getActionsByContact(req.params.contactId);
+      res.json(actions);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch actions by contact" });
+    }
+  });
+
+  app.post("/api/post-call-actions", async (req, res) => {
+    try {
+      const validatedData = insertPostCallActionSchema.parse(req.body);
+      const action = await storage.createPostCallAction(validatedData);
+      res.status(201).json(action);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid post-call action data", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.put("/api/post-call-actions/:id/complete", async (req, res) => {
+    try {
+      await storage.completeAction(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to complete action" });
+    }
+  });
+
+  // Knowledge Base endpoints
+  app.get("/api/knowledge-base", async (req, res) => {
+    try {
+      const entries = await storage.getKnowledgeBase();
+      res.json(entries);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch knowledge base" });
+    }
+  });
+
+  app.get("/api/knowledge-base/search", async (req, res) => {
+    try {
+      const query = req.query.q as string;
+      const category = req.query.category as string;
+      const results = await storage.searchKnowledge(query, category);
+      res.json(results);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to search knowledge base" });
+    }
+  });
+
+  app.post("/api/knowledge-base", async (req, res) => {
+    try {
+      const validatedData = insertKnowledgeBaseSchema.parse(req.body);
+      const entry = await storage.createKnowledgeEntry(validatedData);
+      res.status(201).json(entry);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid knowledge base data", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Daily Briefings endpoints
+  app.get("/api/daily-briefings/:userId", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 7;
+      const briefings = await storage.getLatestBriefings(req.params.userId, limit);
+      res.json(briefings);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch briefings" });
+    }
+  });
+
+  app.get("/api/daily-briefings/:userId/today", async (req, res) => {
+    try {
+      const today = new Date();
+      const briefing = await storage.getDailyBriefing(req.params.userId, today);
+      if (!briefing) {
+        return res.status(404).json({ message: "No briefing found for today" });
+      }
+      res.json(briefing);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch today's briefing" });
+    }
+  });
+
+  app.post("/api/daily-briefings", async (req, res) => {
+    try {
+      const validatedData = insertDailyBriefingSchema.parse(req.body);
+      const briefing = await storage.createDailyBriefing(validatedData);
+      res.status(201).json(briefing);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid briefing data", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // AI-powered briefing generation
+  app.post("/api/daily-briefings/generate/:userId", async (req, res) => {
+    try {
+      const userId = req.params.userId;
+      const today = new Date();
+      
+      // Get user data
+      const contacts = await storage.getContacts();
+      const deals = await storage.getDeals();
+      const atRiskDeals = await storage.getAtRiskDeals();
+      
+      // Generate AI briefing content
+      const topDeals = deals
+        .filter(d => d.stage !== "closed_won" && d.stage !== "closed_lost")
+        .sort((a, b) => parseFloat(b.value) - parseFloat(a.value))
+        .slice(0, 3);
+      
+      const briefingData = {
+        userId,
+        date: today,
+        topDeals: topDeals.map(d => ({ id: d.id, title: d.title, value: d.value, stage: d.stage })),
+        atRiskDeals: atRiskDeals.map(h => ({ dealId: h.dealId, riskScore: h.riskScore, recommendation: h.aiRecommendation })),
+        suggestions: [
+          "Focus on moving proposal stage deals to negotiation",
+          "Follow up with prospects who haven't been contacted in 7+ days",
+          "Review and update stale deal probabilities"
+        ],
+        kpis: {
+          activeDealValue: deals.reduce((sum, d) => sum + parseFloat(d.value), 0),
+          avgDealSize: deals.length > 0 ? deals.reduce((sum, d) => sum + parseFloat(d.value), 0) / deals.length : 0,
+          dealsAtRisk: atRiskDeals.length
+        }
+      };
+      
+      const briefing = await storage.createDailyBriefing(briefingData);
+      res.status(201).json(briefing);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to generate briefing", error: error instanceof Error ? error.message : String(error) });
     }
   });
 
