@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { openaiService } from "./services/openai";
 import { automationService } from "./services/automation";
 import { schedulerService } from "./services/scheduler";
+import { excelService } from "./services/excel";
 import { insertAutomationRuleSchema, insertPipelineUploadSchema } from "@shared/schema";
 import multer from "multer";
 import path from "path";
@@ -1053,6 +1054,143 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(201).json(briefing);
     } catch (error) {
       res.status(500).json({ message: "Failed to generate briefing", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Excel Pipeline Import endpoints
+  app.post("/api/excel/parse-pipeline", upload.single('excelFile'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ message: "No file uploaded" });
+      }
+
+      // Parse the Excel file
+      const parsedData = excelService.parseExcelFile(req.file.path);
+      
+      res.json({
+        success: true,
+        data: parsedData,
+        summary: {
+          totalRows: parsedData.statistics.totalRows,
+          contacts: parsedData.statistics.validContacts,
+          deals: parsedData.statistics.validDeals,
+          teamMembers: Array.from(parsedData.teamMembers),
+          stages: Array.from(parsedData.statistics.stages),
+          sources: Array.from(parsedData.statistics.sources)
+        }
+      });
+    } catch (error) {
+      res.status(500).json({ 
+        message: "Failed to parse Excel file", 
+        error: error instanceof Error ? error.message : String(error) 
+      });
+    }
+  });
+
+  app.post("/api/excel/import-pipeline", upload.single('excelFile'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ message: "No file uploaded" });
+      }
+
+      const { salesHeadEmail, createAutomationRules } = req.body;
+
+      // Parse the Excel file
+      const parsedData = excelService.parseExcelFile(req.file.path);
+      
+      // Import the data into the system
+      const importResults = await excelService.importPipelineData(parsedData);
+      
+      // Create default automation rules if requested
+      let automationRules = [];
+      if (createAutomationRules === 'true') {
+        const defaultRules = excelService.generateDefaultAutomationRules(parsedData, salesHeadEmail);
+        
+        for (const rule of defaultRules) {
+          try {
+            const createdRule = await storage.createAutomationRule(rule);
+            automationRules.push(createdRule);
+          } catch (error) {
+            console.error(`Failed to create automation rule ${rule.name}:`, error);
+          }
+        }
+        
+        // Initialize new rules in scheduler
+        await schedulerService.reloadRules();
+      }
+      
+      res.json({
+        success: true,
+        import: importResults,
+        automation: {
+          rulesCreated: automationRules.length,
+          rules: automationRules
+        },
+        data: parsedData.statistics
+      });
+    } catch (error) {
+      res.status(500).json({ 
+        message: "Failed to import pipeline data", 
+        error: error instanceof Error ? error.message : String(error) 
+      });
+    }
+  });
+
+  app.post("/api/excel/import-specific-file", async (req, res) => {
+    try {
+      const { fileName, salesHeadEmail, createAutomationRules } = req.body;
+      
+      if (!fileName) {
+        return res.status(400).json({ message: "File name is required" });
+      }
+
+      const filePath = `attached_assets/${fileName}`;
+      
+      // Parse the Excel file
+      const parsedData = excelService.parseExcelFile(filePath);
+      
+      // Import the data into the system
+      const importResults = await excelService.importPipelineData(parsedData);
+      
+      // Create default automation rules if requested
+      let automationRules = [];
+      if (createAutomationRules) {
+        const defaultRules = excelService.generateDefaultAutomationRules(parsedData, salesHeadEmail);
+        
+        for (const rule of defaultRules) {
+          try {
+            const createdRule = await storage.createAutomationRule(rule);
+            automationRules.push(createdRule);
+            
+            // Add to scheduler
+            await schedulerService.scheduleRule(createdRule);
+          } catch (error) {
+            console.error(`Failed to create automation rule ${rule.name}:`, error);
+          }
+        }
+      }
+      
+      res.json({
+        success: true,
+        import: importResults,
+        automation: {
+          rulesCreated: automationRules.length,
+          rules: automationRules
+        },
+        data: {
+          totalRows: parsedData.statistics.totalRows,
+          contacts: parsedData.statistics.validContacts,
+          deals: parsedData.statistics.validDeals,
+          teamMembers: Array.from(parsedData.teamMembers),
+          stages: Array.from(parsedData.statistics.stages),
+          sources: Array.from(parsedData.statistics.sources)
+        }
+      });
+    } catch (error) {
+      res.status(500).json({ 
+        message: "Failed to import pipeline data", 
+        error: error instanceof Error ? error.message : String(error) 
+      });
     }
   });
 
