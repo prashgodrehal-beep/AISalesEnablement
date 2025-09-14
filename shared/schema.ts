@@ -184,6 +184,48 @@ export const dailyBriefings = pgTable("daily_briefings", {
   generatedAt: timestamp("generated_at").defaultNow(),
 });
 
+// AI Automation Rules
+export const automationRules = pgTable("automation_rules", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  type: text("type").notNull(), // daily_report, weekly_analytics, inactivity_nudge, custom
+  isActive: boolean("is_active").default(true),
+  schedule: text("schedule").notNull(), // cron-like schedule
+  recipients: json("recipients").notNull(), // email list
+  conditions: json("conditions"), // trigger conditions
+  settings: json("settings"), // rule-specific settings
+  lastRun: timestamp("last_run"),
+  nextRun: timestamp("next_run"),
+  createdBy: varchar("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Automation Logs
+export const automationLogs = pgTable("automation_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  ruleId: varchar("rule_id").notNull(),
+  status: text("status").notNull(), // success, error, skipped
+  message: text("message"),
+  executedAt: timestamp("executed_at").defaultNow(),
+  recipientCount: integer("recipient_count").default(0),
+  errorDetails: json("error_details"),
+});
+
+// Pipeline Uploads
+export const pipelineUploads = pgTable("pipeline_uploads", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  filename: text("filename").notNull(),
+  originalName: text("original_name").notNull(),
+  rowCount: integer("row_count").default(0),
+  status: text("status").default("processing"), // processing, completed, error
+  uploadedBy: varchar("uploaded_by"),
+  uploadedAt: timestamp("uploaded_at").defaultNow(),
+  processedAt: timestamp("processed_at"),
+  errorMessage: text("error_message"),
+  mappings: json("mappings"), // column mappings
+});
+
 // Insert schemas
 export const insertContactSchema = createInsertSchema(contacts).pick({
   name: true,
@@ -298,6 +340,35 @@ export const insertDailyBriefingSchema = createInsertSchema(dailyBriefings).pick
   kpis: true,
 });
 
+export const insertAutomationRuleSchema = createInsertSchema(automationRules).pick({
+  name: true,
+  type: true,
+  isActive: true,
+  schedule: true,
+  recipients: true,
+  conditions: true,
+  settings: true,
+  createdBy: true,
+});
+
+export const insertAutomationLogSchema = createInsertSchema(automationLogs).pick({
+  ruleId: true,
+  status: true,
+  message: true,
+  recipientCount: true,
+  errorDetails: true,
+});
+
+export const insertPipelineUploadSchema = createInsertSchema(pipelineUploads).pick({
+  filename: true,
+  originalName: true,
+  rowCount: true,
+  status: true,
+  uploadedBy: true,
+  errorMessage: true,
+  mappings: true,
+});
+
 // Types
 export type Contact = typeof contacts.$inferSelect;
 export type InsertContact = z.infer<typeof insertContactSchema>;
@@ -326,3 +397,9 @@ export type KnowledgeBase = typeof knowledgeBase.$inferSelect;
 export type InsertKnowledgeBase = z.infer<typeof insertKnowledgeBaseSchema>;
 export type DailyBriefing = typeof dailyBriefings.$inferSelect;
 export type InsertDailyBriefing = z.infer<typeof insertDailyBriefingSchema>;
+export type AutomationRule = typeof automationRules.$inferSelect;
+export type InsertAutomationRule = z.infer<typeof insertAutomationRuleSchema>;
+export type AutomationLog = typeof automationLogs.$inferSelect;
+export type InsertAutomationLog = z.infer<typeof insertAutomationLogSchema>;
+export type PipelineUpload = typeof pipelineUploads.$inferSelect;
+export type InsertPipelineUpload = z.infer<typeof insertPipelineUploadSchema>;

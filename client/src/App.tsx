@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Dashboard from "@/pages/dashboard";
 import KnowledgeManagement from "@/pages/knowledge-management";
+import Automation from "@/pages/automation";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -12,6 +13,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Dashboard} />
       <Route path="/knowledge" component={KnowledgeManagement} />
+      <Route path="/automation" component={Automation} />
       <Route component={NotFound} />
     </Switch>
   );

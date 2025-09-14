@@ -26,6 +26,12 @@ import {
   type InsertKnowledgeBase,
   type DailyBriefing,
   type InsertDailyBriefing,
+  type AutomationRule,
+  type InsertAutomationRule,
+  type AutomationLog,
+  type InsertAutomationLog,
+  type PipelineUpload,
+  type InsertPipelineUpload,
   contacts,
   deals,
   activities,
@@ -39,6 +45,9 @@ import {
   postCallActions,
   knowledgeBase,
   dailyBriefings,
+  automationRules,
+  automationLogs,
+  pipelineUploads,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -554,6 +563,103 @@ export class DatabaseStorage implements IStorage {
       .values(insertBriefing)
       .returning();
     return briefing;
+  }
+
+  // Automation Rules
+  async getAutomationRules(): Promise<AutomationRule[]> {
+    return await db
+      .select()
+      .from(automationRules)
+      .orderBy(desc(automationRules.createdAt));
+  }
+
+  async getAutomationRule(id: string): Promise<AutomationRule | undefined> {
+    const [rule] = await db
+      .select()
+      .from(automationRules)
+      .where(eq(automationRules.id, id));
+    return rule;
+  }
+
+  async createAutomationRule(insertRule: InsertAutomationRule): Promise<AutomationRule> {
+    const [rule] = await db
+      .insert(automationRules)
+      .values(insertRule)
+      .returning();
+    return rule;
+  }
+
+  async updateAutomationRule(id: string, updates: Partial<AutomationRule>): Promise<AutomationRule> {
+    const [rule] = await db
+      .update(automationRules)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(automationRules.id, id))
+      .returning();
+    return rule;
+  }
+
+  async deleteAutomationRule(id: string): Promise<void> {
+    await db
+      .delete(automationRules)
+      .where(eq(automationRules.id, id));
+  }
+
+  async getActiveAutomationRules(): Promise<AutomationRule[]> {
+    return await db
+      .select()
+      .from(automationRules)
+      .where(eq(automationRules.isActive, true))
+      .orderBy(desc(automationRules.createdAt));
+  }
+
+  // Automation Logs
+  async getAutomationLogs(limit: number = 50): Promise<AutomationLog[]> {
+    return await db
+      .select()
+      .from(automationLogs)
+      .orderBy(desc(automationLogs.executedAt))
+      .limit(limit);
+  }
+
+  async createAutomationLog(insertLog: InsertAutomationLog): Promise<AutomationLog> {
+    const [log] = await db
+      .insert(automationLogs)
+      .values(insertLog)
+      .returning();
+    return log;
+  }
+
+  async getAutomationLogsByRule(ruleId: string): Promise<AutomationLog[]> {
+    return await db
+      .select()
+      .from(automationLogs)
+      .where(eq(automationLogs.ruleId, ruleId))
+      .orderBy(desc(automationLogs.executedAt));
+  }
+
+  // Pipeline Uploads
+  async getPipelineUploads(): Promise<PipelineUpload[]> {
+    return await db
+      .select()
+      .from(pipelineUploads)
+      .orderBy(desc(pipelineUploads.uploadedAt));
+  }
+
+  async createPipelineUpload(insertUpload: InsertPipelineUpload): Promise<PipelineUpload> {
+    const [upload] = await db
+      .insert(pipelineUploads)
+      .values(insertUpload)
+      .returning();
+    return upload;
+  }
+
+  async updatePipelineUpload(id: string, updates: Partial<PipelineUpload>): Promise<PipelineUpload> {
+    const [upload] = await db
+      .update(pipelineUploads)
+      .set(updates)
+      .where(eq(pipelineUploads.id, id))
+      .returning();
+    return upload;
   }
 }
 

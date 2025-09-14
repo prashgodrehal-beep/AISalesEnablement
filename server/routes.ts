@@ -2,6 +2,10 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { openaiService } from "./services/openai";
+import { automationService } from "./services/automation";
+import { insertAutomationRuleSchema, insertPipelineUploadSchema } from "@shared/schema";
+import multer from "multer";
+import path from "path";
 import { 
   insertContactSchema, 
   insertDealSchema, 
@@ -582,6 +586,128 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(knowledge);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch knowledge", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // AUTOMATION & AI AGENT FEATURES API ROUTES
+  
+  // Automation Rules
+  app.get("/api/automation/rules", async (req, res) => {
+    try {
+      const rules = await storage.getAutomationRules();
+      res.json(rules);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch automation rules", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post("/api/automation/rules", async (req, res) => {
+    try {
+      const validatedData = insertAutomationRuleSchema.parse(req.body);
+      const rule = await storage.createAutomationRule(validatedData);
+      res.status(201).json(rule);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid automation rule data", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.patch("/api/automation/rules/:id", async (req, res) => {
+    try {
+      const rule = await storage.updateAutomationRule(req.params.id, req.body);
+      res.json(rule);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update automation rule", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.delete("/api/automation/rules/:id", async (req, res) => {
+    try {
+      await storage.deleteAutomationRule(req.params.id);
+      res.json({ message: "Automation rule deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete automation rule", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Test automation endpoint
+  app.post("/api/automation/test/:ruleId", async (req, res) => {
+    try {
+      const result = await automationService.executeRule(req.params.ruleId, true); // test mode
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to execute test automation", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Automation Logs
+  app.get("/api/automation/logs", async (req, res) => {
+    try {
+      const logs = await storage.getAutomationLogs();
+      res.json(logs);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch automation logs", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Pipeline Uploads
+  const upload = multer({ 
+    dest: 'uploads/',
+    fileFilter: (req, file, cb) => {
+      const allowedTypes = ['.xlsx', '.xls', '.csv'];
+      const ext = path.extname(file.originalname).toLowerCase();
+      if (allowedTypes.includes(ext)) {
+        cb(null, true);
+      } else {
+        cb(new Error('Only Excel and CSV files are allowed'));
+      }
+    },
+    limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
+  });
+
+  app.post("/api/automation/upload-pipeline", upload.single('file'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ message: "No file uploaded" });
+      }
+
+      const uploadRecord = await storage.createPipelineUpload({
+        filename: req.file.filename,
+        originalName: req.file.originalname,
+        rowCount: 0, // Will be updated after processing
+        status: "processing",
+        uploadedBy: "system" // In real app, get from authenticated user
+      });
+
+      // Simulate processing (in real app, this would parse the Excel file)
+      setTimeout(async () => {
+        try {
+          // Simulate successful processing
+          await storage.updatePipelineUpload(uploadRecord.id, {
+            status: "completed",
+            rowCount: Math.floor(Math.random() * 100) + 10, // Simulate row count
+            processedAt: new Date()
+          });
+        } catch (error) {
+          await storage.updatePipelineUpload(uploadRecord.id, {
+            status: "error",
+            errorMessage: "Failed to process file",
+            processedAt: new Date()
+          });
+        }
+      }, 2000);
+
+      res.status(201).json({ message: "File uploaded successfully", upload: uploadRecord });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to upload file", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.get("/api/automation/uploads", async (req, res) => {
+    try {
+      const uploads = await storage.getPipelineUploads();
+      res.json(uploads);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch pipeline uploads", error: error instanceof Error ? error.message : String(error) });
     }
   });
 

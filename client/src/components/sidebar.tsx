@@ -1,4 +1,4 @@
-import { Brain, BarChart3, Users, TrendingUp, Bot, BarChart, Settings, BookOpen } from "lucide-react";
+import { Brain, BarChart3, Users, TrendingUp, Bot, BarChart, Settings, BookOpen, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Link, useLocation } from "wouter";
 
@@ -8,6 +8,7 @@ const navigation = [
   { name: "Pipeline", icon: TrendingUp, href: "#", current: false },
   { name: "AI Insights", icon: Bot, href: "#", current: false },
   { name: "AI Knowledge", icon: BookOpen, href: "/knowledge", current: false },
+  { name: "Automation", icon: Zap, href: "/automation", current: false },
   { name: "Reports", icon: BarChart, href: "#", current: false },
   { name: "Settings", icon: Settings, href: "#", current: false },
 ];
