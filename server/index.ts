@@ -1,5 +1,6 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
+import { schedulerService } from "./services/scheduler";
 import { setupVite, serveStatic, log } from "./vite";
 
 const app = express();
@@ -65,7 +66,14 @@ app.use((req, res, next) => {
     port,
     host: "0.0.0.0",
     reusePort: true,
-  }, () => {
+  }, async () => {
     log(`serving on port ${port}`);
+    
+    // Initialize automation scheduler
+    try {
+      await schedulerService.initialize();
+    } catch (error) {
+      console.error('[SERVER] Failed to initialize scheduler:', error);
+    }
   });
 })();

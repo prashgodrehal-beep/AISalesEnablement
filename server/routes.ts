@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { openaiService } from "./services/openai";
 import { automationService } from "./services/automation";
+import { schedulerService } from "./services/scheduler";
 import { insertAutomationRuleSchema, insertPipelineUploadSchema } from "@shared/schema";
 import multer from "multer";
 import path from "path";
@@ -424,7 +425,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Check for stale deals
       for (const deal of deals) {
-        const lastUpdate = deal.updatedAt ? new Date(deal.updatedAt) : new Date(deal.createdAt);
+        const lastUpdate = deal.updatedAt ? new Date(deal.updatedAt) : new Date(deal.createdAt || Date.now());
         const daysSinceUpdate = (Date.now() - lastUpdate.getTime()) / (1000 * 60 * 60 * 24);
         
         if (daysSinceUpdate > 30 && deal.stage !== 'closed_won' && deal.stage !== 'closed_lost') {
@@ -605,6 +606,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const validatedData = insertAutomationRuleSchema.parse(req.body);
       const rule = await storage.createAutomationRule(validatedData);
+      
+      // Schedule the rule if it's active
+      if (rule.isActive) {
+        await schedulerService.scheduleRule(rule);
+      }
+      
       res.status(201).json(rule);
     } catch (error) {
       res.status(400).json({ message: "Invalid automation rule data", error: error instanceof Error ? error.message : String(error) });
@@ -614,6 +621,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.patch("/api/automation/rules/:id", async (req, res) => {
     try {
       const rule = await storage.updateAutomationRule(req.params.id, req.body);
+      
+      // If the rule was activated/deactivated or schedule changed, update scheduler
+      if (req.body.isActive !== undefined || req.body.schedule) {
+        if (rule.isActive) {
+          await schedulerService.scheduleRule(rule);
+        } else {
+          schedulerService.unscheduleRule(rule.id);
+        }
+      }
+      
       res.json(rule);
     } catch (error) {
       res.status(500).json({ message: "Failed to update automation rule", error: error instanceof Error ? error.message : String(error) });
@@ -622,6 +639,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/automation/rules/:id", async (req, res) => {
     try {
+      // Unschedule the rule first
+      schedulerService.unscheduleRule(req.params.id);
+      
       await storage.deleteAutomationRule(req.params.id);
       res.json({ message: "Automation rule deleted successfully" });
     } catch (error) {
@@ -708,6 +728,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(uploads);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch pipeline uploads", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Scheduler management endpoints
+  app.get("/api/automation/scheduler/status", async (req, res) => {
+    try {
+      const status = schedulerService.getStatus();
+      res.json(status);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get scheduler status", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post("/api/automation/scheduler/reload", async (req, res) => {
+    try {
+      await schedulerService.reloadRules();
+      res.json({ message: "Scheduler reloaded successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to reload scheduler", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post("/api/automation/scheduler/trigger/:ruleId", async (req, res) => {
+    try {
+      await schedulerService.triggerRule(req.params.ruleId);
+      res.json({ message: "Rule triggered successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to trigger rule", error: error instanceof Error ? error.message : String(error) });
     }
   });
 
