@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Clock, Mail, Upload, Bot, Plus, Save, Play, Pause, Settings, FileSpreadsheet, Calendar, Users, TrendingUp } from "lucide-react";
+import { Clock, Mail, Upload, Bot, Plus, Save, Play, Pause, Settings, FileSpreadsheet, Calendar, Users, TrendingUp, Download, CheckCircle } from "lucide-react";
 
 interface AutomationRule {
   id: string;
@@ -44,6 +44,126 @@ const automationTypes = [
   { id: "inactivity_nudge", label: "Inactivity Alerts", icon: Mail, description: "Alert reps about stale leads requiring follow-up" },
   { id: "custom", label: "Custom Automation", icon: Bot, description: "Create custom AI-powered automations" }
 ];
+
+function ImportExcelPipeline() {
+  const [salesHeadEmail, setSalesHeadEmail] = useState("");
+  const [createRules, setCreateRules] = useState(true);
+  const { toast } = useToast();
+
+  // Import Excel pipeline mutation
+  const importExcelMutation = useMutation({
+    mutationFn: async (data: { fileName: string; salesHeadEmail?: string; createAutomationRules: boolean }) => {
+      const response = await apiRequest("POST", "/api/excel/import-specific-file", data);
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({ 
+        title: "Import Successful!", 
+        description: `Imported ${data.import.importedContacts} contacts, ${data.import.importedDeals} deals, and created ${data.automation.rulesCreated} automation rules.`
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/contacts"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/deals"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/automation/rules"] });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Import Failed", 
+        description: error.message || "Failed to import Excel pipeline data", 
+        variant: "destructive" 
+      });
+    }
+  });
+
+  const handleImportPipeline = () => {
+    if (!salesHeadEmail && createRules) {
+      toast({
+        title: "Email Required",
+        description: "Please provide sales head email for automation rules",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    importExcelMutation.mutate({
+      fileName: "sales_pipeline_b2b_1757857140959.xlsx",
+      salesHeadEmail: salesHeadEmail || undefined,
+      createAutomationRules: createRules
+    });
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="border-2 border-blue-200 rounded-lg p-4 bg-blue-50 dark:bg-blue-950">
+        <div className="flex items-center gap-2 mb-2">
+          <FileSpreadsheet className="w-5 h-5 text-blue-600" />
+          <span className="font-medium text-blue-900 dark:text-blue-100">Excel File Ready for Import</span>
+        </div>
+        <p className="text-sm text-blue-700 dark:text-blue-300 mb-3">
+          Your B2B sales pipeline Excel file contains <strong>100+ deals</strong> with sales reps: Ramesh Kumar, Priya Nair, Sunil Verma, and others.
+        </p>
+        <div className="text-xs text-blue-600 dark:text-blue-400">
+          File: sales_pipeline_b2b_1757857140959.xlsx • 12 sheets • Deals, Contacts, Products, Users
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <div>
+          <Label htmlFor="sales-head-email">Sales Head Email (for weekly analytics reports)</Label>
+          <Input
+            id="sales-head-email"
+            type="email"
+            placeholder="manager@company.com"
+            value={salesHeadEmail}
+            onChange={(e) => setSalesHeadEmail(e.target.value)}
+            data-testid="input-sales-head-email"
+            className="mt-1"
+          />
+          <p className="text-xs text-muted-foreground mt-1">
+            The sales manager who will receive weekly analytics and team performance reports
+          </p>
+        </div>
+
+        <div className="flex items-center space-x-2">
+          <Switch
+            id="create-automation-rules"
+            checked={createRules}
+            onCheckedChange={setCreateRules}
+            data-testid="switch-create-rules"
+          />
+          <Label htmlFor="create-automation-rules">Create default AI automation rules</Label>
+        </div>
+
+        {createRules && (
+          <div className="bg-gray-50 dark:bg-gray-900 p-3 rounded border text-sm">
+            <p className="font-medium mb-2">Default automation rules that will be created:</p>
+            <ul className="space-y-1 text-muted-foreground">
+              <li>• <strong>Daily Sales Activity Report</strong> - 8 AM weekdays for all sales reps</li>
+              <li>• <strong>Weekly Analytics Report</strong> - 9 AM Mondays for sales head</li>
+              <li>• <strong>Stale Lead Alert System</strong> - 10 AM daily for inactive leads (7+ days)</li>
+            </ul>
+          </div>
+        )}
+      </div>
+
+      <Button
+        onClick={handleImportPipeline}
+        disabled={importExcelMutation.isPending}
+        className="w-full"
+        data-testid="button-import-pipeline"
+      >
+        <Download className="w-4 h-4 mr-2" />
+        {importExcelMutation.isPending ? "Importing Pipeline Data..." : "Import Pipeline & Setup AI Agent"}
+      </Button>
+
+      {importExcelMutation.isSuccess && (
+        <div className="flex items-center gap-2 text-green-600 bg-green-50 dark:bg-green-950 p-3 rounded">
+          <CheckCircle className="w-5 h-5" />
+          <span className="text-sm font-medium">Pipeline imported successfully! AI automation rules are now active.</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function Automation() {
   const [selectedTab, setSelectedTab] = useState("rules");
@@ -373,6 +493,18 @@ export default function Automation() {
         </TabsContent>
 
         <TabsContent value="uploads" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Import Excel Pipeline Data</CardTitle>
+              <CardDescription>
+                Import your B2B sales pipeline Excel file to populate contacts, deals, and set up automated AI coaching rules
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ImportExcelPipeline />
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle>Upload Pipeline Data</CardTitle>
