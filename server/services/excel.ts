@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { readFileSync } from 'fs';
 import { storage } from '../storage';
 
 export interface ExcelPipelineRow {
@@ -50,8 +51,13 @@ export class ExcelService {
   
   parseExcelFile(filePath: string): ParsedPipelineData {
     try {
-      // Read the Excel file
-      const workbook = XLSX.readFile(filePath);
+      // Use fs.readFileSync + XLSX.read instead of XLSX.readFile
+      console.log('Reading Excel file from path:', filePath);
+      const buffer = readFileSync(filePath);
+      console.log('File buffer size:', buffer.length);
+      
+      const workbook = XLSX.read(buffer, { type: 'buffer' });
+      console.log('Workbook parsed successfully. Sheets:', workbook.SheetNames);
       const sheetName = workbook.SheetNames[0]; // Use first sheet
       const worksheet = workbook.Sheets[sheetName];
       
