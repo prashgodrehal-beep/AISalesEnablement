@@ -442,6 +442,149 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Knowledge Base Management for AI Training
+  app.post("/api/knowledge-base/seed-training-data", async (req, res) => {
+    try {
+      const trainingData = [
+        // Product Information
+        {
+          title: "Enterprise CRM Platform",
+          content: "Our flagship CRM platform designed for mid-market to enterprise companies. Key features include advanced pipeline management, AI-powered insights, custom workflows, and robust integrations. Pricing starts at $50/user/month with annual contracts. ROI typically achieved within 6 months.",
+          category: "product_info",
+          tags: ["CRM", "enterprise", "pipeline", "AI", "workflows"]
+        },
+        {
+          title: "Sales Analytics Suite",
+          content: "Advanced reporting and analytics module that provides real-time insights into sales performance, forecasting, and team productivity. Includes customizable dashboards, automated reports, and predictive analytics. Add-on pricing: $20/user/month.",
+          category: "product_info",
+          tags: ["analytics", "reporting", "forecasting", "dashboards"]
+        },
+        // Customer Personas
+        {
+          title: "VP of Sales - Growth Stage Company",
+          content: "Typically manages 10-50 sales reps, focused on scaling processes and improving predictability. Pain points: lack of visibility into pipeline, inconsistent processes, difficulty forecasting. Values: data-driven insights, process automation, team productivity tools. Decision timeline: 3-6 months.",
+          category: "customer_personas",
+          tags: ["VP", "sales", "growth", "scaling", "management"]
+        },
+        {
+          title: "Sales Operations Manager",
+          content: "Responsible for optimizing sales processes, managing tech stack, and providing insights to leadership. Pain points: data silos, manual reporting, integration challenges. Values: efficiency, automation, clean data. Decision timeline: 2-4 months. Technical evaluation focus.",
+          category: "customer_personas",
+          tags: ["operations", "technical", "efficiency", "automation"]
+        },
+        // Sales Process
+        {
+          title: "Discovery Call Framework - BANT+",
+          content: "Our proven discovery methodology: Budget (realistic range), Authority (decision makers), Need (pain points and impact), Timeline (urgency and constraints), plus Champion (internal advocate) and Process (buying process). Always qualify these elements before moving to demo stage.",
+          category: "sales_processes",
+          tags: ["discovery", "BANT", "qualification", "methodology"]
+        },
+        {
+          title: "Demo Best Practices",
+          content: "Structure: Problem confirmation (5 min) → Solution overview (10 min) → Specific use case walkthrough (15 min) → Next steps (5 min). Always customize to their specific pain points. Record demo for follow-up. Ensure technical stakeholders are included for enterprise deals.",
+          category: "sales_processes",
+          tags: ["demo", "presentation", "structure", "best-practices"]
+        },
+        // Objection Handling
+        {
+          title: "Price Objection - Too Expensive",
+          content: "Response framework: 1) Acknowledge concern 2) Reframe around ROI: 'Let's look at the cost of not solving this problem' 3) Break down value: show 6-month payback calculation 4) Offer phased implementation or pilot program 5) Reference similar customer success stories.",
+          category: "objections",
+          tags: ["price", "ROI", "value", "objection-handling"]
+        },
+        {
+          title: "Competitive Objection - Already Using Salesforce",
+          content: "Position our differentiation: 1) AI-powered insights vs manual reporting 2) Modern user experience vs legacy interface 3) Faster implementation (30 days vs 6 months) 4) Specialized for mid-market vs enterprise-focused 5) Offer side-by-side comparison or pilot.",
+          category: "objections",
+          tags: ["competitive", "salesforce", "differentiation", "positioning"]
+        },
+        // Coaching Scenarios
+        {
+          title: "Stalled Deal Recovery",
+          content: "When deals stagnate: 1) Re-engage with discovery questions about changing priorities 2) Propose timeline reset meeting 3) Involve executive sponsor 4) Create urgency with limited-time incentive 5) If no response after 3 attempts, mark as closed-lost and nurture for future.",
+          category: "coaching_scenarios",
+          tags: ["stalled", "recovery", "re-engagement", "urgency"]
+        },
+        {
+          title: "Multi-Threading Strategy",
+          content: "For enterprise deals, identify and engage: 1) Economic buyer (budget authority) 2) Technical evaluator (implementation) 3) End user champion (daily usage) 4) Procurement contact (contracting). Map influence and communication preferences for each. Never rely on single contact.",
+          category: "coaching_scenarios",
+          tags: ["enterprise", "multi-threading", "stakeholders", "strategy"]
+        }
+      ];
+      
+      const createdEntries = [];
+      for (const entry of trainingData) {
+        const created = await storage.createKnowledgeEntry(entry);
+        createdEntries.push(created);
+      }
+      
+      res.json({ message: "Training data seeded successfully", entries: createdEntries.length, data: createdEntries });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to seed training data", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // AI Coaching endpoint that uses knowledge base
+  app.post("/api/ai-coaching/:contactId", async (req, res) => {
+    try {
+      const { context, scenario } = req.body;
+      const contact = await storage.getContact(req.params.contactId);
+      
+      if (!contact) {
+        return res.status(404).json({ message: "Contact not found" });
+      }
+      
+      // Get relevant knowledge based on scenario
+      const relevantKnowledge = await storage.searchKnowledge(scenario || 'sales process', undefined);
+      
+      // Generate coaching insight using knowledge context
+      const coachingInsight = await openaiService.generateCoachingInsight(contact, context || 'General coaching request', relevantKnowledge);
+      
+      // Save as AI insight for tracking
+      const aiInsight = await storage.createAiInsight({
+        contactId: contact.id,
+        type: 'coaching',
+        title: coachingInsight.title,
+        description: coachingInsight.description,
+        priority: coachingInsight.priority,
+        metadata: coachingInsight.metadata
+      });
+      
+      res.json({ coaching: coachingInsight, insight: aiInsight });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to generate coaching", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Knowledge base management endpoints
+  app.post("/api/knowledge-base/prompts", async (req, res) => {
+    try {
+      const { title, content, category, tags, scenario } = req.body;
+      
+      const entry = await storage.createKnowledgeEntry({
+        title,
+        content,
+        category: category || 'coaching_scenarios',
+        tags: tags || [scenario || 'general']
+      });
+      
+      res.status(201).json({ message: "New coaching prompt added", entry });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to add prompt", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Get knowledge by category for training review
+  app.get("/api/knowledge-base/category/:category", async (req, res) => {
+    try {
+      const knowledge = await storage.searchKnowledge('', req.params.category);
+      res.json(knowledge);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch knowledge", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
   // AGENTIC CRM FEATURES API ROUTES
 
   // Users endpoints

@@ -28,9 +28,89 @@ export interface LeadScore {
 }
 
 export class OpenAIService {
-  async analyzeContactBehavior(contact: any, behavioralData: any): Promise<ContactInsight> {
+  
+  // Enhanced method that incorporates knowledge base for coaching
+  async generateCoachingInsight(contact: any, context: string, knowledgeContext?: any[]): Promise<ContactInsight> {
     try {
-      const prompt = `Analyze this contact's behavior and provide sales insights:
+      // Build context from knowledge base
+      let knowledgePrompt = "";
+      if (knowledgeContext && knowledgeContext.length > 0) {
+        knowledgePrompt = `\n\nCompany Knowledge Context:\n${knowledgeContext.map(k => `- ${k.category.toUpperCase()}: ${k.title}\n  ${k.content}`).join('\n')}`;
+      }
+      
+      const prompt = `You are an AI sales coach with deep knowledge of our company's products, processes, and customer personas. 
+      
+      Contact Profile:
+      - Name: ${contact.name}
+      - Company: ${contact.company}
+      - Current Score: ${contact.score}
+      - Engagement Level: ${contact.engagementScore}
+      
+      Context: ${context}
+      
+      Behavioral Data:
+      ${JSON.stringify(contact.behavioralData || {}, null, 2)}
+      ${knowledgePrompt}
+      
+      Based on our sales methodology and customer personas, provide coaching guidance in JSON format with:
+      - type: 'coaching' | 'opportunity' | 'warning'
+      - title: specific coaching point
+      - description: detailed coaching advice
+      - priority: 'high' | 'medium' | 'low'
+      - actionRecommendation: specific next steps
+      - salesTechnique: recommended approach or methodology
+      - customerPersona: identified persona match
+      - metadata: additional coaching context`;
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-5",
+        messages: [
+          {
+            role: "system",
+            content: "You are an expert sales coach who provides personalized guidance based on company knowledge, customer personas, and proven sales methodologies. Always reference specific techniques and tailor advice to the customer's profile."
+          },
+          {
+            role: "user",
+            content: prompt
+          }
+        ],
+        response_format: { type: "json_object" },
+      });
+
+      const result = JSON.parse(response.choices[0].message.content || '{}');
+      
+      return {
+        type: result.type || 'coaching',
+        title: result.title || 'Sales Coaching',
+        description: result.description || 'Coaching guidance provided',
+        priority: result.priority || 'medium',
+        actionRecommendation: result.actionRecommendation || 'Continue following sales process',
+        metadata: {
+          salesTechnique: result.salesTechnique,
+          customerPersona: result.customerPersona,
+          ...result.metadata
+        }
+      };
+    } catch (error) {
+      throw new Error(`Failed to generate coaching insight: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  async analyzeContactBehavior(contact: any, behavioralData: any, knowledgeContext?: any[]): Promise<ContactInsight> {
+    try {
+      // Incorporate knowledge base context for more informed analysis
+      let contextPrompt = "";
+      if (knowledgeContext && knowledgeContext.length > 0) {
+        const personas = knowledgeContext.filter(k => k.category === 'customer_personas');
+        const objections = knowledgeContext.filter(k => k.category === 'objections');
+        const products = knowledgeContext.filter(k => k.category === 'product_info');
+        
+        contextPrompt = `\n\nKnowledge Context:\n`;
+        if (personas.length > 0) contextPrompt += `Customer Personas: ${personas.map(p => p.title).join(', ')}\n`;
+        if (products.length > 0) contextPrompt += `Products: ${products.map(p => p.title).join(', ')}\n`;
+        if (objections.length > 0) contextPrompt += `Common Objections: ${objections.map(o => o.title).join(', ')}\n`;
+      }
+      
+      const prompt = `Analyze this contact's behavior using our company knowledge and provide sales insights:
       
       Contact: ${contact.name} from ${contact.company}
       Email: ${contact.email}
@@ -42,6 +122,7 @@ export class OpenAIService {
       - Content Downloads: ${behavioralData.contentDownloads || 0}
       - Pricing Page Views: ${behavioralData.pricingPageViews || 0}
       - Recent Activity: ${contact.lastInteraction}
+      ${contextPrompt}
       
       Provide insights in JSON format with: type, title, description, priority, actionRecommendation, and metadata.`;
 
