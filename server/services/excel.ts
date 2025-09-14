@@ -51,95 +51,40 @@ export class ExcelService {
   
   parseExcelFile(filePath: string): ParsedPipelineData {
     try {
-      // Use fs.readFileSync + XLSX.read instead of XLSX.readFile
       console.log('Reading Excel file from path:', filePath);
       const buffer = readFileSync(filePath);
       console.log('File buffer size:', buffer.length);
       
       const workbook = XLSX.read(buffer, { type: 'buffer' });
       console.log('Workbook parsed successfully. Sheets:', workbook.SheetNames);
-      const sheetName = workbook.SheetNames[0]; // Use first sheet
-      const worksheet = workbook.Sheets[sheetName];
       
-      // Convert to JSON with header mapping
-      const rawData = XLSX.utils.sheet_to_json(worksheet, { 
-        header: 1,
-        defval: '' 
-      }) as any[][];
-      
-      if (rawData.length < 2) {
-        throw new Error('Excel file must have at least a header row and one data row');
-      }
-      
-      // Get headers and normalize them
-      const headers = rawData[0].map((header: any) => 
-        String(header).toLowerCase().trim().replace(/[^a-z0-9]/g, '')
-      );
-      
-      // Map common column variations to standard fields
-      const columnMappings = this.createColumnMappings(headers);
-      
+      // Process multiple sheets: Contacts first, then Leads_Deals
       const contacts: any[] = [];
       const deals: any[] = [];
       const teamMembers = new Set<string>();
       const stages = new Set<string>();
       const sources = new Set<string>();
+      let totalRows = 0;
       
-      // Process data rows
-      for (let i = 1; i < rawData.length; i++) {
-        const row = rawData[i];
-        const rowData: ExcelPipelineRow = {};
-        
-        // Map row data using column mappings
-        headers.forEach((header, index) => {
-          const value = row[index];
-          const mappedField = columnMappings[header];
-          if (mappedField && value !== undefined && value !== '') {
-            (rowData as any)[mappedField] = String(value).trim();
-          }
-        });
-        
-        // Skip empty rows
-        if (!rowData.companyName && !rowData.contactName && !rowData.dealTitle) {
-          continue;
-        }
-        
-        // Extract and validate contact data
-        if (rowData.contactName && rowData.email) {
-          const contact = {
-            name: rowData.contactName,
-            email: rowData.email.toLowerCase(),
-            company: rowData.companyName || 'Unknown Company',
-            phone: rowData.phone,
-            source: rowData.source || 'Excel Import',
-            lastInteraction: this.parseDate(rowData.lastContactDate),
-            assignedTo: rowData.assignedTo
-          };
-          
-          // Check for duplicate contacts by email
-          if (!contacts.find(c => c.email === contact.email)) {
-            contacts.push(contact);
-          }
-          
-          if (rowData.source) sources.add(rowData.source);
-          if (rowData.assignedTo) teamMembers.add(rowData.assignedTo);
-        }
-        
-        // Extract deal data
-        if (rowData.dealTitle && rowData.dealValue && rowData.email) {
-          const deal = {
-            title: rowData.dealTitle,
-            value: this.parseValue(rowData.dealValue),
-            stage: this.normalizeStage(rowData.stage || 'prospecting'),
-            probability: this.parseProbability(rowData.probability),
-            expectedCloseDate: this.parseDate(rowData.expectedCloseDate),
-            notes: rowData.notes,
-            contactEmail: rowData.email.toLowerCase()
-          };
-          
-          deals.push(deal);
-          stages.add(deal.stage);
-        }
+      // Process Contacts sheet first if it exists
+      if (workbook.Sheets['Contacts']) {
+        console.log('Processing Contacts sheet...');
+        const contactsData = this.processContactsSheet(workbook.Sheets['Contacts']);
+        contacts.push(...contactsData.contacts);
+        totalRows += contactsData.totalRows;
+        console.log(`Processed ${contactsData.contacts.length} contacts from Contacts sheet`);
+      }
+      
+      // Process Leads_Deals sheet if it exists
+      if (workbook.Sheets['Leads_Deals']) {
+        console.log('Processing Leads_Deals sheet...');
+        const dealsData = this.processDealsSheet(workbook.Sheets['Leads_Deals']);
+        deals.push(...dealsData.deals);
+        dealsData.teamMembers.forEach(member => teamMembers.add(member));
+        dealsData.stages.forEach(stage => stages.add(stage));
+        dealsData.sources.forEach(source => sources.add(source));
+        totalRows += dealsData.totalRows;
+        console.log(`Processed ${dealsData.deals.length} deals from Leads_Deals sheet`);
       }
       
       return {
@@ -147,90 +92,126 @@ export class ExcelService {
         deals,
         teamMembers,
         statistics: {
-          totalRows: rawData.length - 1,
+          totalRows,
           validContacts: contacts.length,
           validDeals: deals.length,
           stages,
           sources
         }
       };
-      
     } catch (error) {
       throw new Error(`Failed to parse Excel file: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   
-  private createColumnMappings(headers: string[]): Record<string, string> {
-    const mappings: Record<string, string> = {};
+  private processContactsSheet(worksheet: any) {
+    const rawData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' }) as any[][];
+    const contacts: any[] = [];
     
-    headers.forEach(header => {
-      // Company name variations
-      if (header.includes('company') || header.includes('organization') || header.includes('account')) {
-        mappings[header] = 'companyName';
-      }
-      // Contact name variations
-      else if (header.includes('contact') || header.includes('name') || header.includes('person')) {
-        mappings[header] = 'contactName';
-      }
-      // Email variations
-      else if (header.includes('email') || header.includes('mail')) {
-        mappings[header] = 'email';
-      }
-      // Phone variations
-      else if (header.includes('phone') || header.includes('tel') || header.includes('mobile')) {
-        mappings[header] = 'phone';
-      }
-      // Deal title variations
-      else if (header.includes('deal') || header.includes('opportunity') || header.includes('title')) {
-        mappings[header] = 'dealTitle';
-      }
-      // Deal value variations
-      else if (header.includes('value') || header.includes('amount') || header.includes('revenue') || header.includes('price')) {
-        mappings[header] = 'dealValue';
-      }
-      // Stage variations
-      else if (header.includes('stage') || header.includes('status') || header.includes('phase')) {
-        mappings[header] = 'stage';
-      }
-      // Probability variations
-      else if (header.includes('probability') || header.includes('chance') || header.includes('likelihood')) {
-        mappings[header] = 'probability';
-      }
-      // Date variations
-      else if (header.includes('close') || header.includes('expected')) {
-        mappings[header] = 'expectedCloseDate';
-      }
-      else if (header.includes('lastcontact') || header.includes('interaction')) {
-        mappings[header] = 'lastContactDate';
-      }
-      // Source variations
-      else if (header.includes('source') || header.includes('channel') || header.includes('origin')) {
-        mappings[header] = 'source';
-      }
-      // Assigned to variations
-      else if (header.includes('assigned') || header.includes('owner') || header.includes('rep')) {
-        mappings[header] = 'assignedTo';
-      }
-      // Notes variations
-      else if (header.includes('note') || header.includes('comment') || header.includes('description')) {
-        mappings[header] = 'notes';
-      }
-    });
+    if (rawData.length < 2) return { contacts: [], totalRows: 0 };
     
-    return mappings;
+    const headers = rawData[0].map((header: any) => String(header).toLowerCase().trim().replace(/[^a-z0-9]/g, ''));
+    console.log('Contacts sheet headers:', headers);
+    
+    for (let i = 1; i < rawData.length; i++) {
+      const row = rawData[i];
+      const contact: any = {};
+      
+      headers.forEach((header: string, index: number) => {
+        const value = row[index];
+        if (value !== undefined && value !== '') {
+          contact[header] = String(value).trim();
+        }
+      });
+      
+      // Create contact if we have essential fields
+      if (contact.email || (contact.contactname && contact.accountname)) {
+        contacts.push({
+          name: contact.contactname || contact.accountname || this.extractNameFromEmail(contact.email || ''),
+          email: contact.email ? contact.email.toLowerCase() : this.generateEmailFromName(contact.accountname || contact.contactname || ''),
+          company: contact.accountname || 'Unknown Company',
+          phone: contact.phone,
+          source: 'Excel Import - Contacts',
+          lastInteraction: undefined,
+          assignedTo: undefined,
+          contactId: contact.contactid,
+          accountId: contact.accountid
+        });
+      }
+    }
+    
+    return { contacts, totalRows: rawData.length - 1 };
+  }
+  
+  private processDealsSheet(worksheet: any) {
+    const rawData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' }) as any[][];
+    const deals: any[] = [];
+    const teamMembers = new Set<string>();
+    const stages = new Set<string>();
+    const sources = new Set<string>();
+    
+    if (rawData.length < 2) return { deals: [], teamMembers, stages, sources, totalRows: 0 };
+    
+    const headers = rawData[0].map((header: any) => String(header).toLowerCase().trim().replace(/[^a-z0-9]/g, ''));
+    console.log('Deals sheet headers:', headers);
+    
+    for (let i = 1; i < rawData.length; i++) {
+      const row = rawData[i];
+      const deal: any = {};
+      
+      headers.forEach((header: string, index: number) => {
+        const value = row[index];
+        if (value !== undefined && value !== '') {
+          deal[header] = String(value).trim();
+        }
+      });
+      
+      // Capture team members and metadata
+      if (deal.source) sources.add(deal.source);
+      if (deal.owner) teamMembers.add(deal.owner);
+      if (deal.stage) stages.add(deal.stage);
+      
+      // Create deal if we have essential fields
+      if (deal.dealname && deal.dealvalue && deal.accountname) {
+        // Create a synthetic contact email from account name for linking
+        const contactEmail = this.generateEmailFromName(deal.accountname);
+        
+        deals.push({
+          title: deal.dealname,
+          value: this.parseValue(deal.dealvalue).toString(),
+          stage: this.normalizeStage(deal.stage || 'prospecting'),
+          probability: this.parseProbability(deal.probability),
+          expectedCloseDate: this.parseDate(deal.expectedclosedate),
+          notes: deal.notes,
+          contactEmail: contactEmail,
+          accountName: deal.accountname,
+          owner: deal.owner
+        });
+      }
+    }
+    
+    return { deals: deals, teamMembers, stages, sources, totalRows: rawData.length - 1 };
+  }
+  
+  private extractNameFromEmail(email: string): string {
+    const localPart = email.split('@')[0];
+    return localPart.replace(/[._]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+  }
+  
+  private generateEmailFromName(name: string): string {
+    const cleaned = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return `${cleaned}@company.com`;
   }
   
   private parseDate(dateStr?: string): string | undefined {
     if (!dateStr) return undefined;
     
     try {
-      // Handle Excel serial dates
       if (!isNaN(Number(dateStr))) {
         const excelDate = XLSX.SSF.parse_date_code(Number(dateStr));
         return new Date(excelDate.y, excelDate.m - 1, excelDate.d).toISOString();
       }
       
-      // Handle regular date strings
       const date = new Date(dateStr);
       return isNaN(date.getTime()) ? undefined : date.toISOString();
     } catch (error) {
@@ -238,14 +219,13 @@ export class ExcelService {
     }
   }
   
-  private parseValue(valueStr?: string): string {
-    if (!valueStr) return '0';
+  private parseValue(valueStr?: string): number {
+    if (!valueStr) return 0;
     
-    // Remove currency symbols and formatting
     const cleaned = String(valueStr).replace(/[^0-9.,]/g, '');
     const number = parseFloat(cleaned.replace(/,/g, ''));
     
-    return isNaN(number) ? '0' : number.toString();
+    return isNaN(number) ? 0 : number;
   }
   
   private parseProbability(probStr?: string): number | undefined {
@@ -256,21 +236,19 @@ export class ExcelService {
     
     if (isNaN(number)) return undefined;
     
-    // Convert percentage to decimal if needed
     return number > 1 ? number / 100 : number;
   }
   
   private normalizeStage(stage: string): string {
     const normalized = stage.toLowerCase().trim();
     
-    // Map common stage variations to standard stages
     if (normalized.includes('prospect') || normalized.includes('lead')) {
       return 'prospecting';
     } else if (normalized.includes('qualify') || normalized.includes('discovery')) {
       return 'qualification';
     } else if (normalized.includes('proposal') || normalized.includes('quote')) {
       return 'proposal';
-    } else if (normalized.includes('negotiat') || normalized.includes('closing')) {
+    } else if (normalized.includes('negotiat') || normalized.includes('closing') || normalized.includes('close')) {
       return 'negotiation';
     } else if (normalized.includes('won') || normalized.includes('closed')) {
       return 'closed_won';
@@ -278,7 +256,7 @@ export class ExcelService {
       return 'closed_lost';
     }
     
-    return 'prospecting'; // Default stage
+    return 'prospecting';
   }
   
   async importPipelineData(parsedData: ParsedPipelineData): Promise<{
@@ -296,7 +274,6 @@ export class ExcelService {
       // Import contacts first
       for (const contactData of parsedData.contacts) {
         try {
-          // Check if contact already exists
           const existingContacts = await storage.getContacts();
           const exists = existingContacts.find(c => c.email === contactData.email);
           
@@ -323,8 +300,23 @@ export class ExcelService {
       const contacts = await storage.getContacts();
       for (const dealData of parsedData.deals) {
         try {
-          // Find the contact for this deal
-          const contact = contacts.find(c => c.email === dealData.contactEmail);
+          // Find the contact for this deal by email
+          let contact = contacts.find(c => c.email === dealData.contactEmail);
+          
+          // If no contact found, create one from deal data
+          if (!contact && dealData.contactEmail) {
+            const newContact = await storage.createContact({
+              name: dealData.contactEmail.split('@')[0].replace(/[._]/g, ' '),
+              email: dealData.contactEmail,
+              company: (dealData as any).accountName || 'Unknown Company',
+              phone: null,
+              source: 'Excel Import - Deals',
+              behavioralData: {}
+            });
+            contact = newContact;
+            results.importedContacts++;
+          }
+          
           if (contact) {
             await storage.createDeal({
               contactId: contact.id,
@@ -372,18 +364,16 @@ export class ExcelService {
   generateDefaultAutomationRules(parsedData: ParsedPipelineData, salesHeadEmail?: string): any[] {
     const rules = [];
     
-    // Get list of team member emails
     const teamEmails = Array.from(parsedData.teamMembers).map(name => 
       `${name.toLowerCase().replace(/\s+/g, '.')}@company.com`
     );
     
-    // Daily report for sales reps
     if (teamEmails.length > 0) {
       rules.push({
         name: "Daily Sales Activity Report",
         type: "daily_report",
         isActive: true,
-        schedule: "0 8 * * 1-5", // 8 AM weekdays
+        schedule: "0 8 * * 1-5",
         recipients: teamEmails,
         conditions: {
           inactivityThreshold: 7
@@ -395,13 +385,12 @@ export class ExcelService {
       });
     }
     
-    // Weekly analytics for sales head
     if (salesHeadEmail) {
       rules.push({
         name: "Weekly Sales Analytics Report",
         type: "weekly_analytics",
         isActive: true,
-        schedule: "0 9 * * 1", // 9 AM Mondays
+        schedule: "0 9 * * 1",
         recipients: [salesHeadEmail],
         conditions: {},
         settings: {
@@ -411,13 +400,12 @@ export class ExcelService {
       });
     }
     
-    // Inactivity nudges
     if (teamEmails.length > 0) {
       rules.push({
         name: "Stale Lead Alert System",
         type: "inactivity_nudge",
         isActive: true,
-        schedule: "0 10 * * *", // 10 AM daily
+        schedule: "0 10 * * *",
         recipients: teamEmails,
         conditions: {
           inactivityThreshold: 7
