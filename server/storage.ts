@@ -487,11 +487,19 @@ export class DatabaseStorage implements IStorage {
   }
 
   async searchKnowledge(query: string, category?: string): Promise<KnowledgeBase[]> {
-    let whereCondition = or(
-      sql`${knowledgeBase.title} ILIKE ${'%' + query + '%'}`,
-      sql`${knowledgeBase.content} ILIKE ${'%' + query + '%'}`,
-      sql`${knowledgeBase.tags} ILIKE ${'%' + query + '%'}`
-    );
+    let whereCondition;
+    
+    if (query && query.trim()) {
+      // If there's a query, search in title, content, and tags
+      whereCondition = or(
+        sql`${knowledgeBase.title} ILIKE ${'%' + query + '%'}`,
+        sql`${knowledgeBase.content} ILIKE ${'%' + query + '%'}`,
+        sql`${knowledgeBase.tags} ILIKE ${'%' + query + '%'}`
+      );
+    } else {
+      // If no query, get all active entries
+      whereCondition = eq(knowledgeBase.isActive, true);
+    }
 
     if (category) {
       whereCondition = and(

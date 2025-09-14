@@ -1,16 +1,19 @@
-import { Brain, BarChart3, Users, TrendingUp, Bot, BarChart, Settings } from "lucide-react";
+import { Brain, BarChart3, Users, TrendingUp, Bot, BarChart, Settings, BookOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Link, useLocation } from "wouter";
 
 const navigation = [
-  { name: "Dashboard", icon: BarChart3, href: "#", current: true },
+  { name: "Dashboard", icon: BarChart3, href: "/", current: true },
   { name: "Contacts", icon: Users, href: "#", current: false },
   { name: "Pipeline", icon: TrendingUp, href: "#", current: false },
   { name: "AI Insights", icon: Bot, href: "#", current: false },
+  { name: "AI Knowledge", icon: BookOpen, href: "/knowledge", current: false },
   { name: "Reports", icon: BarChart, href: "#", current: false },
   { name: "Settings", icon: Settings, href: "#", current: false },
 ];
 
 export function Sidebar() {
+  const [location] = useLocation();
   return (
     <div className="w-64 bg-card border-r border-border flex flex-col">
       {/* Logo */}
@@ -28,20 +31,20 @@ export function Sidebar() {
         {navigation.map((item) => {
           const Icon = item.icon;
           return (
-            <a
+            <Link
               key={item.name}
               href={item.href}
               className={cn(
                 "flex items-center space-x-3 px-3 py-2 text-sm font-medium rounded-md transition-colors",
-                item.current
+                location === item.href
                   ? "bg-primary/10 text-primary"
                   : "text-muted-foreground hover:text-foreground hover:bg-accent"
               )}
-              data-testid={`nav-${item.name.toLowerCase()}`}
+              data-testid={`nav-${item.name.toLowerCase().replace(' ', '-')}`}
             >
               <Icon className="h-4 w-4" />
               <span>{item.name}</span>
-            </a>
+            </Link>
           );
         })}
       </nav>
