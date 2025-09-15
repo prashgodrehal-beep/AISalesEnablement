@@ -4,8 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Star, RefreshCw } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
+import { useLocation } from "wouter";
 
 export function LeadScoring() {
+  const [, setLocation] = useLocation();
+  
   const { data: contacts, isLoading } = useQuery({
     queryKey: ["/api/contacts/top-scored", { limit: "3" }],
     queryFn: async () => {
@@ -132,6 +135,7 @@ export function LeadScoring() {
           <Button 
             variant="ghost" 
             className="w-full text-sm text-primary hover:text-primary/80 font-medium"
+            onClick={() => setLocation("/contacts")}
             data-testid="button-view-all-leads"
           >
             View all leads →

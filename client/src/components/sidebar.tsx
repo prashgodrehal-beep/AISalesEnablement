@@ -4,13 +4,13 @@ import { Link, useLocation } from "wouter";
 
 const navigation = [
   { name: "Dashboard", icon: BarChart3, href: "/", current: true },
-  { name: "Contacts", icon: Users, href: "#", current: false },
-  { name: "Pipeline", icon: TrendingUp, href: "#", current: false },
-  { name: "AI Insights", icon: Bot, href: "#", current: false },
+  { name: "Contacts", icon: Users, href: "/contacts", current: false },
+  { name: "Pipeline", icon: TrendingUp, href: "/pipeline", current: false },
+  { name: "AI Insights", icon: Bot, href: "/ai-insights", current: false },
   { name: "AI Knowledge", icon: BookOpen, href: "/knowledge", current: false },
   { name: "Automation", icon: Zap, href: "/automation", current: false },
-  { name: "Reports", icon: BarChart, href: "#", current: false },
-  { name: "Settings", icon: Settings, href: "#", current: false },
+  { name: "Reports", icon: BarChart, href: "/reports", current: false },
+  { name: "Settings", icon: Settings, href: "/settings", current: false },
 ];
 
 export function Sidebar() {

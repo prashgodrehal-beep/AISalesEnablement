@@ -1,0 +1,356 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Sidebar } from "@/components/sidebar";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { Plus, DollarSign, Calendar, User, TrendingUp, Filter } from "lucide-react";
+
+interface Deal {
+  id: string;
+  title: string;
+  value: string;
+  stage: string;
+  probability: number;
+  expectedCloseDate?: string;
+  contact: {
+    name: string;
+    email: string;
+    company: string;
+  };
+}
+
+const stages = [
+  { id: "prospecting", label: "Prospecting", color: "bg-gray-100 text-gray-800" },
+  { id: "qualification", label: "Qualification", color: "bg-blue-100 text-blue-800" },
+  { id: "proposal", label: "Proposal", color: "bg-yellow-100 text-yellow-800" },
+  { id: "negotiation", label: "Negotiation", color: "bg-orange-100 text-orange-800" },
+  { id: "closed_won", label: "Closed Won", color: "bg-green-100 text-green-800" },
+  { id: "closed_lost", label: "Closed Lost", color: "bg-red-100 text-red-800" }
+];
+
+export default function Pipeline() {
+  const [selectedStage, setSelectedStage] = useState("all");
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [formData, setFormData] = useState({
+    title: "",
+    value: "",
+    stage: "prospecting",
+    contactId: "",
+    probability: 50,
+    expectedCloseDate: ""
+  });
+  const { toast } = useToast();
+
+  // Fetch deals
+  const { data: deals, isLoading } = useQuery({
+    queryKey: ["/api/deals"],
+  });
+
+  // Fetch contacts for deal creation
+  const { data: contacts } = useQuery({
+    queryKey: ["/api/contacts"],
+  });
+
+  // Create deal mutation
+  const createDealMutation = useMutation({
+    mutationFn: async (dealData: any) => {
+      const response = await apiRequest("POST", "/api/deals", dealData);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/deals"] });
+      setIsDialogOpen(false);
+      setFormData({ title: "", value: "", stage: "prospecting", contactId: "", probability: 50, expectedCloseDate: "" });
+      toast({
+        title: "Success",
+        description: "Deal created successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create deal",
+        variant: "destructive",
+      });
+    }
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const dealData = {
+      ...formData,
+      value: formData.value,
+      probability: formData.probability / 100,
+      expectedCloseDate: formData.expectedCloseDate ? new Date(formData.expectedCloseDate) : undefined
+    };
+    createDealMutation.mutate(dealData);
+  };
+
+  const filteredDeals = Array.isArray(deals) ? deals.filter((deal: Deal) => 
+    selectedStage === "all" || deal.stage === selectedStage
+  ) : [];
+
+  const getStageConfig = (stageId: string) => {
+    return stages.find(s => s.id === stageId) || stages[0];
+  };
+
+  const formatCurrency = (value: string) => {
+    const num = parseFloat(value);
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(num);
+  };
+
+  const formatDate = (dateString?: string) => {
+    if (!dateString) return "Not set";
+    return new Date(dateString).toLocaleDateString();
+  };
+
+  return (
+    <div className="flex h-screen bg-background">
+      <Sidebar />
+      
+      <div className="flex-1 flex flex-col overflow-hidden">
+        {/* Header */}
+        <header className="bg-card border-b border-border px-6 py-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-bold text-foreground">Sales Pipeline</h1>
+              <p className="text-sm text-muted-foreground">Track and manage your deals</p>
+            </div>
+            <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+              <DialogTrigger asChild>
+                <Button data-testid="button-new-deal">
+                  <Plus className="h-4 w-4 mr-2" />
+                  New Deal
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Add New Deal</DialogTitle>
+                </DialogHeader>
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div>
+                    <Label htmlFor="title">Deal Title</Label>
+                    <Input
+                      id="title"
+                      value={formData.title}
+                      onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                      placeholder="Deal title"
+                      required
+                      data-testid="input-deal-title"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="value">Deal Value</Label>
+                    <Input
+                      id="value"
+                      type="number"
+                      value={formData.value}
+                      onChange={(e) => setFormData({ ...formData, value: e.target.value })}
+                      placeholder="10000"
+                      required
+                      data-testid="input-deal-value"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="contact">Contact</Label>
+                    <Select value={formData.contactId} onValueChange={(value) => setFormData({ ...formData, contactId: value })}>
+                      <SelectTrigger data-testid="select-deal-contact">
+                        <SelectValue placeholder="Select a contact" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Array.isArray(contacts) && contacts.map((contact: any) => (
+                          <SelectItem key={contact.id} value={contact.id}>
+                            {contact.name} - {contact.company}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="stage">Stage</Label>
+                    <Select value={formData.stage} onValueChange={(value) => setFormData({ ...formData, stage: value })}>
+                      <SelectTrigger data-testid="select-deal-stage">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {stages.filter(s => s.id !== "closed_won" && s.id !== "closed_lost").map((stage) => (
+                          <SelectItem key={stage.id} value={stage.id}>
+                            {stage.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="probability">Probability (%)</Label>
+                    <Input
+                      id="probability"
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={formData.probability}
+                      onChange={(e) => setFormData({ ...formData, probability: parseInt(e.target.value) })}
+                      data-testid="input-deal-probability"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="expectedCloseDate">Expected Close Date</Label>
+                    <Input
+                      id="expectedCloseDate"
+                      type="date"
+                      value={formData.expectedCloseDate}
+                      onChange={(e) => setFormData({ ...formData, expectedCloseDate: e.target.value })}
+                      data-testid="input-deal-close-date"
+                    />
+                  </div>
+                  <Button 
+                    type="submit" 
+                    className="w-full" 
+                    disabled={createDealMutation.isPending}
+                    data-testid="button-save-deal"
+                  >
+                    {createDealMutation.isPending ? "Creating..." : "Create Deal"}
+                  </Button>
+                </form>
+              </DialogContent>
+            </Dialog>
+          </div>
+        </header>
+
+        {/* Content */}
+        <main className="flex-1 overflow-y-auto p-6 bg-muted/20">
+          {/* Stage Filter */}
+          <div className="flex items-center space-x-4 mb-6">
+            <Filter className="h-4 w-4 text-muted-foreground" />
+            <Select value={selectedStage} onValueChange={setSelectedStage}>
+              <SelectTrigger className="w-48" data-testid="select-filter-stage">
+                <SelectValue placeholder="Filter by stage" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Stages</SelectItem>
+                {stages.map((stage) => (
+                  <SelectItem key={stage.id} value={stage.id}>
+                    {stage.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Pipeline Summary */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            {stages.slice(0, 4).map((stage) => {
+              const stageDeals = Array.isArray(deals) ? deals.filter((deal: Deal) => deal.stage === stage.id) : [];
+              const totalValue = stageDeals.reduce((sum, deal) => sum + parseFloat(deal.value || "0"), 0);
+              
+              return (
+                <Card key={stage.id}>
+                  <CardContent className="pt-6">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-muted-foreground">{stage.label}</p>
+                        <p className="text-2xl font-bold">{stageDeals.length}</p>
+                        <p className="text-sm text-muted-foreground">{formatCurrency(totalValue.toString())}</p>
+                      </div>
+                      <TrendingUp className="h-8 w-8 text-muted-foreground" />
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+
+          {/* Deals Grid */}
+          {isLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <Card key={i}>
+                  <CardHeader>
+                    <Skeleton className="h-6 w-32" />
+                    <Skeleton className="h-4 w-24" />
+                  </CardHeader>
+                  <CardContent>
+                    <Skeleton className="h-4 w-full mb-2" />
+                    <Skeleton className="h-4 w-3/4" />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          ) : filteredDeals.length === 0 ? (
+            <Card>
+              <CardContent className="pt-6 text-center">
+                <p className="text-muted-foreground">No deals found. Create your first deal to get started.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredDeals.map((deal: Deal) => {
+                const stageConfig = getStageConfig(deal.stage);
+                return (
+                  <Card key={deal.id} data-testid={`card-deal-${deal.id}`}>
+                    <CardHeader>
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <CardTitle className="text-lg" data-testid={`text-deal-title-${deal.id}`}>
+                            {deal.title}
+                          </CardTitle>
+                          <p className="text-sm text-muted-foreground" data-testid={`text-deal-contact-${deal.id}`}>
+                            {deal.contact?.name || 'Unknown Contact'} - {deal.contact?.company || 'Unknown Company'}
+                          </p>
+                        </div>
+                        <Badge className={`${stageConfig.color} border-0`} data-testid={`badge-stage-${deal.id}`}>
+                          {stageConfig.label}
+                        </Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-2">
+                        <div className="flex items-center text-sm">
+                          <DollarSign className="h-4 w-4 mr-2 text-green-600" />
+                          <span className="font-semibold" data-testid={`text-deal-value-${deal.id}`}>
+                            {formatCurrency(deal.value)}
+                          </span>
+                        </div>
+                        <div className="flex items-center text-sm text-muted-foreground">
+                          <TrendingUp className="h-4 w-4 mr-2" />
+                          <span data-testid={`text-deal-probability-${deal.id}`}>
+                            {Math.round(deal.probability * 100)}% probability
+                          </span>
+                        </div>
+                        <div className="flex items-center text-sm text-muted-foreground">
+                          <Calendar className="h-4 w-4 mr-2" />
+                          <span data-testid={`text-deal-close-date-${deal.id}`}>
+                            {formatDate(deal.expectedCloseDate)}
+                          </span>
+                        </div>
+                        <div className="flex items-center text-sm text-muted-foreground">
+                          <User className="h-4 w-4 mr-2" />
+                          <span data-testid={`text-deal-contact-email-${deal.id}`}>
+                            {deal.contact?.email || 'no-email@unknown.com'}
+                          </span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

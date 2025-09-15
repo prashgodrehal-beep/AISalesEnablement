@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Sidebar } from "@/components/sidebar";
 import { MetricsOverview } from "@/components/metrics-overview";
@@ -11,8 +11,12 @@ import { Reports } from "@/components/reports";
 import { Button } from "@/components/ui/button";
 import { Plus, Bell } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
+import { useLocation } from "wouter";
 
 export default function Dashboard() {
+  const [, setLocation] = useLocation();
+  const [showNotifications, setShowNotifications] = useState(false);
+  
   const { data: metrics, isLoading: metricsLoading } = useQuery({
     queryKey: ["/api/metrics"],
   });
@@ -52,12 +56,16 @@ export default function Dashboard() {
             <div className="flex items-center space-x-4">
               <button 
                 className="relative p-2 text-muted-foreground hover:text-foreground"
+                onClick={() => setShowNotifications(!showNotifications)}
                 data-testid="button-notifications"
               >
                 <Bell className="h-5 w-5" />
                 <span className="absolute -top-1 -right-1 w-3 h-3 bg-destructive rounded-full"></span>
               </button>
-              <Button data-testid="button-new-lead">
+              <Button 
+                onClick={() => setLocation("/contacts")}
+                data-testid="button-new-lead"
+              >
                 <Plus className="h-4 w-4 mr-2" />
                 New Lead
               </Button>
