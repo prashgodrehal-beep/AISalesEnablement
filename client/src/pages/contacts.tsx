@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Plus, Mail, Phone, Building, Search, Star, Edit, Trash2 } from "lucide-react";
+import { Plus, Mail, Phone, Building, Search, Star, Edit, Trash2, TrendingUp } from "lucide-react";
 
 interface Contact {
   id: string;
