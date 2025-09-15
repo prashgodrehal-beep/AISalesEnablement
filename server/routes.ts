@@ -139,6 +139,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.put("/api/deals/:id", async (req, res) => {
+    try {
+      const deal = await storage.updateDeal(req.params.id, req.body);
+      if (!deal) {
+        return res.status(404).json({ message: "Deal not found" });
+      }
+      res.json(deal);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update deal" });
+    }
+  });
+
   // Activities endpoints
   app.get("/api/activities", async (req, res) => {
     try {

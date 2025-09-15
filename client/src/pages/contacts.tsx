@@ -28,6 +28,8 @@ export default function Contacts() {
   const [searchTerm, setSearchTerm] = useState("");
   const [sourceFilter, setSourceFilter] = useState("all");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -66,9 +68,82 @@ export default function Contacts() {
     }
   });
 
+  // Update contact mutation
+  const updateContactMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
+      const response = await apiRequest("PUT", `/api/contacts/${id}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/contacts"] });
+      setIsEditDialogOpen(false);
+      setEditingContact(null);
+      toast({
+        title: "Success",
+        description: "Contact updated successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update contact",
+        variant: "destructive",
+      });
+    }
+  });
+
+  // Delete contact mutation
+  const deleteContactMutation = useMutation({
+    mutationFn: async (contactId: string) => {
+      await apiRequest("DELETE", `/api/contacts/${contactId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/contacts"] });
+      toast({
+        title: "Success",
+        description: "Contact deleted successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete contact",
+        variant: "destructive",
+      });
+    }
+  });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     createContactMutation.mutate(formData);
+  };
+
+  const handleEditSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editingContact) {
+      updateContactMutation.mutate({
+        id: editingContact.id,
+        data: formData
+      });
+    }
+  };
+
+  const handleEdit = (contact: Contact) => {
+    setEditingContact(contact);
+    setFormData({
+      name: contact.name,
+      email: contact.email,
+      company: contact.company,
+      phone: contact.phone || "",
+      source: contact.source || "manual"
+    });
+    setIsEditDialogOpen(true);
+  };
+
+  const handleDelete = (contactId: string) => {
+    if (confirm("Are you sure you want to delete this contact? This action cannot be undone.")) {
+      deleteContactMutation.mutate(contactId);
+    }
   };
 
   const filteredContacts = Array.isArray(contacts) ? contacts.filter((contact: Contact) => {
@@ -185,6 +260,85 @@ export default function Contacts() {
                 </form>
               </DialogContent>
             </Dialog>
+
+            {/* Edit Contact Dialog */}
+            <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Edit Contact</DialogTitle>
+                </DialogHeader>
+                <form onSubmit={handleEditSubmit} className="space-y-4">
+                  <div>
+                    <Label htmlFor="edit-name">Name</Label>
+                    <Input
+                      id="edit-name"
+                      value={formData.name}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      placeholder="Contact name"
+                      required
+                      data-testid="input-edit-name"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-email">Email</Label>
+                    <Input
+                      id="edit-email"
+                      type="email"
+                      value={formData.email}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      placeholder="contact@example.com"
+                      required
+                      data-testid="input-edit-email"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-company">Company</Label>
+                    <Input
+                      id="edit-company"
+                      value={formData.company}
+                      onChange={(e) => setFormData({ ...formData, company: e.target.value })}
+                      placeholder="Company name"
+                      required
+                      data-testid="input-edit-company"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-phone">Phone</Label>
+                    <Input
+                      id="edit-phone"
+                      value={formData.phone}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      placeholder="Phone number"
+                      data-testid="input-edit-phone"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-source">Source</Label>
+                    <Select value={formData.source} onValueChange={(value) => setFormData({ ...formData, source: value })}>
+                      <SelectTrigger data-testid="select-edit-source">
+                        <SelectValue placeholder="Select source" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="manual">Manual Entry</SelectItem>
+                        <SelectItem value="website">Website</SelectItem>
+                        <SelectItem value="referral">Referral</SelectItem>
+                        <SelectItem value="social">Social Media</SelectItem>
+                        <SelectItem value="event">Event</SelectItem>
+                        <SelectItem value="Excel Import">Excel Import</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Button 
+                    type="submit" 
+                    className="w-full" 
+                    disabled={updateContactMutation.isPending}
+                    data-testid="button-save-edit-contact"
+                  >
+                    {updateContactMutation.isPending ? "Updating..." : "Update Contact"}
+                  </Button>
+                </form>
+              </DialogContent>
+            </Dialog>
           </div>
         </header>
 
@@ -284,10 +438,21 @@ export default function Contacts() {
                         {getScoreLabel(contact.score)} Lead
                       </Badge>
                       <div className="flex space-x-2">
-                        <Button size="sm" variant="outline" data-testid={`button-edit-${contact.id}`}>
+                        <Button 
+                          size="sm" 
+                          variant="outline" 
+                          onClick={() => handleEdit(contact)}
+                          data-testid={`button-edit-${contact.id}`}
+                        >
                           <Edit className="h-3 w-3" />
                         </Button>
-                        <Button size="sm" variant="outline" data-testid={`button-delete-${contact.id}`}>
+                        <Button 
+                          size="sm" 
+                          variant="outline"
+                          onClick={() => handleDelete(contact.id)}
+                          disabled={deleteContactMutation.isPending}
+                          data-testid={`button-delete-${contact.id}`}
+                        >
                           <Trash2 className="h-3 w-3" />
                         </Button>
                       </div>
