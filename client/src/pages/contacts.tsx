@@ -441,6 +441,14 @@ export default function Contacts() {
                         <Button 
                           size="sm" 
                           variant="outline" 
+                          onClick={() => handleMoveToPipeline(contact)}
+                          data-testid={`button-move-to-pipeline-${contact.id}`}
+                        >
+                          <TrendingUp className="h-3 w-3" />
+                        </Button>
+                        <Button 
+                          size="sm" 
+                          variant="outline" 
                           onClick={() => handleEdit(contact)}
                           data-testid={`button-edit-${contact.id}`}
                         >
