@@ -56,6 +56,7 @@ export interface IStorage {
   getContact(id: string): Promise<Contact | undefined>;
   createContact(contact: InsertContact): Promise<Contact>;
   updateContact(id: string, contact: Partial<Contact>): Promise<Contact | undefined>;
+  deleteContact(id: string): Promise<void>;
   getTopScoredContacts(limit?: number): Promise<Contact[]>;
 
   // Deals
@@ -160,6 +161,12 @@ export class DatabaseStorage implements IStorage {
       .where(eq(contacts.id, id))
       .returning();
     return contact || undefined;
+  }
+
+  async deleteContact(id: string): Promise<void> {
+    await db
+      .delete(contacts)
+      .where(eq(contacts.id, id));
   }
 
   async getTopScoredContacts(limit: number = 10): Promise<Contact[]> {
