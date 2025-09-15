@@ -66,13 +66,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put("/api/contacts/:id", async (req, res) => {
     try {
-      const contact = await storage.updateContact(req.params.id, req.body);
+      const validatedData = insertContactSchema.partial().parse(req.body);
+      const contact = await storage.updateContact(req.params.id, validatedData);
       if (!contact) {
         return res.status(404).json({ message: "Contact not found" });
       }
       res.json(contact);
     } catch (error) {
-      res.status(500).json({ message: "Failed to update contact" });
+      res.status(400).json({ message: "Invalid contact data", error: error instanceof Error ? error.message : String(error) });
     }
   });
 
@@ -141,13 +142,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put("/api/deals/:id", async (req, res) => {
     try {
-      const deal = await storage.updateDeal(req.params.id, req.body);
+      const validatedData = insertDealSchema.partial().parse(req.body);
+      const deal = await storage.updateDeal(req.params.id, validatedData);
       if (!deal) {
         return res.status(404).json({ message: "Deal not found" });
       }
       res.json(deal);
     } catch (error) {
-      res.status(500).json({ message: "Failed to update deal" });
+      res.status(400).json({ message: "Invalid deal data", error: error instanceof Error ? error.message : String(error) });
     }
   });
 

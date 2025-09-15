@@ -83,6 +83,28 @@ export default function Pipeline() {
     }
   });
 
+  // Update deal stage mutation
+  const updateDealStageMutation = useMutation({
+    mutationFn: async ({ dealId, stage }: { dealId: string; stage: string }) => {
+      const response = await apiRequest("PUT", `/api/deals/${dealId}`, { stage });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/deals"] });
+      toast({
+        title: "Success",
+        description: "Deal stage updated successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update deal stage",
+        variant: "destructive",
+      });
+    }
+  });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const dealData = {
@@ -92,6 +114,10 @@ export default function Pipeline() {
       expectedCloseDate: formData.expectedCloseDate ? new Date(formData.expectedCloseDate) : undefined
     };
     createDealMutation.mutate(dealData);
+  };
+
+  const handleStageChange = (dealId: string, newStage: string) => {
+    updateDealStageMutation.mutate({ dealId, stage: newStage });
   };
 
   const filteredDeals = Array.isArray(deals) ? deals.filter((deal: Deal) => 
@@ -341,6 +367,29 @@ export default function Pipeline() {
                           <span data-testid={`text-deal-contact-email-${deal.id}`}>
                             {deal.contact?.email || 'no-email@unknown.com'}
                           </span>
+                        </div>
+                      </div>
+                      
+                      {/* Stage Management */}
+                      <div className="mt-4 pt-4 border-t border-border">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium">Stage:</span>
+                          <Select 
+                            value={deal.stage} 
+                            onValueChange={(newStage) => handleStageChange(deal.id, newStage)}
+                            disabled={updateDealStageMutation.isPending}
+                          >
+                            <SelectTrigger className="w-32 h-8" data-testid={`select-stage-${deal.id}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {stages.map((stage) => (
+                                <SelectItem key={stage.id} value={stage.id}>
+                                  {stage.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </div>
                       </div>
                     </CardContent>
