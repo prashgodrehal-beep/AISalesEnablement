@@ -110,10 +110,10 @@ export default function Pipeline() {
     const dealData = {
       contactId: formData.contactId,
       title: formData.title,
-      value: parseFloat(formData.value), // Convert string to number
+      value: String(formData.value), // Ensure it's a string for decimal conversion
       stage: formData.stage,
-      probability: formData.probability, // Keep as integer (0-100)
-      expectedCloseDate: formData.expectedCloseDate ? new Date(formData.expectedCloseDate) : undefined,
+      probability: Math.round(formData.probability), // Keep as integer percentage (0-100)
+      expectedCloseDate: formData.expectedCloseDate ? formData.expectedCloseDate : undefined, // Keep as ISO string
       notes: ""
     };
     createDealMutation.mutate(dealData);

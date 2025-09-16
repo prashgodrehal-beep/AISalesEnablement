@@ -244,6 +244,14 @@ export const insertDealSchema = createInsertSchema(deals).pick({
   probability: true,
   expectedCloseDate: true,
   notes: true,
+}).extend({
+  value: z.union([z.string(), z.number()]).transform(val => String(val)), // Accept number or string, convert to string
+  probability: z.union([z.number(), z.string()]).transform(val => Number(val)), // Accept number or string, convert to number
+  expectedCloseDate: z.union([z.date(), z.string(), z.undefined()]).optional().transform(val => {
+    if (!val) return undefined;
+    if (typeof val === 'string') return new Date(val);
+    return val;
+  }), // Accept Date, ISO string, or undefined
 });
 
 export const insertActivitySchema = createInsertSchema(activities).pick({
