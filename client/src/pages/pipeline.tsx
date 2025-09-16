@@ -112,8 +112,8 @@ export default function Pipeline() {
       title: formData.title,
       value: String(formData.value), // Ensure it's a string for decimal conversion
       stage: formData.stage,
-      probability: Math.round(formData.probability), // Keep as integer percentage (0-100)
-      expectedCloseDate: formData.expectedCloseDate ? formData.expectedCloseDate : undefined, // Keep as ISO string
+      probability: formData.probability / 100, // Convert to decimal (0-1) for backend
+      expectedCloseDate: formData.expectedCloseDate ? new Date(formData.expectedCloseDate) : undefined, // Convert to Date object
       notes: ""
     };
     createDealMutation.mutate(dealData);
@@ -356,7 +356,7 @@ export default function Pipeline() {
                         <div className="flex items-center text-sm text-muted-foreground">
                           <TrendingUp className="h-4 w-4 mr-2" />
                           <span data-testid={`text-deal-probability-${deal.id}`}>
-                            {Math.round(deal.probability * 100)}% probability
+                            {deal.probability}% probability
                           </span>
                         </div>
                         <div className="flex items-center text-sm text-muted-foreground">
