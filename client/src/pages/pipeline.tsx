@@ -108,10 +108,13 @@ export default function Pipeline() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const dealData = {
-      ...formData,
-      value: formData.value,
-      probability: formData.probability / 100,
-      expectedCloseDate: formData.expectedCloseDate ? new Date(formData.expectedCloseDate) : undefined
+      contactId: formData.contactId,
+      title: formData.title,
+      value: parseFloat(formData.value), // Convert string to number
+      stage: formData.stage,
+      probability: formData.probability, // Keep as integer (0-100)
+      expectedCloseDate: formData.expectedCloseDate ? new Date(formData.expectedCloseDate) : undefined,
+      notes: ""
     };
     createDealMutation.mutate(dealData);
   };
