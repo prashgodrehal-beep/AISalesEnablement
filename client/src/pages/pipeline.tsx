@@ -356,7 +356,7 @@ export default function Pipeline() {
                         <div className="flex items-center text-sm text-muted-foreground">
                           <TrendingUp className="h-4 w-4 mr-2" />
                           <span data-testid={`text-deal-probability-${deal.id}`}>
-                            {Math.round(deal.probability * 100)}% probability
+                            {deal.probability}% probability
                           </span>
                         </div>
                         <div className="flex items-center text-sm text-muted-foreground">
