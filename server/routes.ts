@@ -48,11 +48,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return user.organizationId;
   }
 
+  // Helper function to get user context for role-based filtering
+  async function getUserContext(req: any): Promise<{ userId: string; organizationId: string; role: string; isAdmin: boolean }> {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    if (!user?.organizationId) {
+      throw new Error('User organization not found');
+    }
+    return {
+      userId,
+      organizationId: user.organizationId,
+      role: user.role || 'sales_rep',
+      isAdmin: user.role === 'admin'
+    };
+  }
+
   // Contacts endpoints - Protected
   app.get("/api/contacts", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
-      const contacts = await storage.getContacts(organizationId);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      const contacts = await storage.getContacts(organizationId, isAdmin ? undefined : userId);
       res.json(contacts);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch contacts" });
@@ -61,9 +76,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/contacts/top-scored", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
       const limit = parseInt(req.query.limit as string) || 10;
-      const contacts = await storage.getTopScoredContacts(organizationId, limit);
+      const contacts = await storage.getTopScoredContacts(organizationId, limit, isAdmin ? undefined : userId);
       res.json(contacts);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch top scored contacts" });
@@ -72,10 +87,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/contacts/:id", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
       const contact = await storage.getContact(req.params.id, organizationId);
       if (!contact) {
         return res.status(404).json({ message: "Contact not found" });
+      }
+      // Non-admin users can only access contacts assigned to them
+      if (!isAdmin && contact.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
       }
       res.json(contact);
     } catch (error) {
@@ -116,12 +135,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put("/api/contacts/:id", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
-      const validatedData = insertContactSchema.partial().parse(req.body);
-      const contact = await storage.updateContact(req.params.id, validatedData, organizationId);
-      if (!contact) {
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      
+      // First, verify the contact exists and check permissions
+      const existingContact = await storage.getContact(req.params.id, organizationId);
+      if (!existingContact) {
         return res.status(404).json({ message: "Contact not found" });
       }
+      
+      // Non-admin users can only update contacts assigned to them
+      if (!isAdmin && existingContact.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const validatedData = insertContactSchema.partial().parse(req.body);
+      const contact = await storage.updateContact(req.params.id, validatedData, organizationId);
       res.json(contact);
     } catch (error) {
       res.status(400).json({ message: "Invalid contact data", error: error instanceof Error ? error.message : String(error) });
@@ -130,7 +158,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/contacts/:id", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      
+      // First, verify the contact exists and check permissions
+      const existingContact = await storage.getContact(req.params.id, organizationId);
+      if (!existingContact) {
+        return res.status(404).json({ message: "Contact not found" });
+      }
+      
+      // Non-admin users can only delete contacts assigned to them
+      if (!isAdmin && existingContact.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
       await storage.deleteContact(req.params.id, organizationId);
       res.status(204).send();
     } catch (error) {
@@ -141,8 +181,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Deals endpoints
   app.get("/api/deals", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
-      const deals = await storage.getDeals(organizationId);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      const deals = await storage.getDeals(organizationId, isAdmin ? undefined : userId);
       res.json(deals);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch deals" });
@@ -151,8 +191,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/deals/by-stage", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
-      const dealsByStage = await storage.getDealsByStage(organizationId);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      const dealsByStage = await storage.getDealsByStage(organizationId, isAdmin ? undefined : userId);
       
       // Calculate totals for each stage
       const pipelineData = {
@@ -230,12 +270,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put("/api/deals/:id", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
-      const validatedData = insertDealSchema.partial().parse(req.body);
-      const deal = await storage.updateDeal(req.params.id, validatedData, organizationId);
-      if (!deal) {
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      
+      // First, verify the deal exists and check permissions
+      const existingDeal = await storage.getDeal(req.params.id, organizationId);
+      if (!existingDeal) {
         return res.status(404).json({ message: "Deal not found" });
       }
+      
+      // Non-admin users can only update deals assigned to them
+      if (!isAdmin && existingDeal.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const validatedData = insertDealSchema.partial().parse(req.body);
+      const deal = await storage.updateDeal(req.params.id, validatedData, organizationId);
       res.json(deal);
     } catch (error) {
       res.status(400).json({ message: "Invalid deal data", error: error instanceof Error ? error.message : String(error) });
@@ -245,8 +294,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Activities endpoints
   app.get("/api/activities", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
-      const activities = await storage.getActivities(organizationId);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      const activities = await storage.getActivities(organizationId, isAdmin ? undefined : userId);
       res.json(activities);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch activities" });
@@ -267,8 +316,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AI Insights endpoints
   app.get("/api/ai-insights", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
-      const insights = await storage.getAiInsights(organizationId);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      const insights = await storage.getAiInsights(organizationId, isAdmin ? undefined : userId);
       res.json(insights);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch AI insights" });
@@ -277,8 +326,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/ai-insights/unread", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
-      const insights = await storage.getUnreadInsights(organizationId);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      const insights = await storage.getUnreadInsights(organizationId, isAdmin ? undefined : userId);
       res.json(insights);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch unread insights" });
@@ -287,10 +336,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/ai-insights/generate/:contactId", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
       const contact = await storage.getContact(req.params.contactId, organizationId);
       if (!contact) {
         return res.status(404).json({ message: "Contact not found" });
+      }
+      
+      // Non-admin users can only generate insights for contacts assigned to them
+      if (!isAdmin && contact.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
       }
 
       const insight = await openaiService.analyzeContactBehavior(contact, contact.behavioralData);
@@ -313,7 +367,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put("/api/ai-insights/:id/read", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      
+      // First, get the insight to verify permissions
+      const insight = await storage.getAiInsight(req.params.id, organizationId);
+      if (!insight) {
+        return res.status(404).json({ message: "AI insight not found" });
+      }
+      
+      // Non-admin users can only mark insights as read for their assigned contacts/deals
+      if (!isAdmin) {
+        let hasAccess = false;
+        if (insight.contactId) {
+          const contact = await storage.getContact(insight.contactId, organizationId);
+          hasAccess = contact?.assignedUserId === userId;
+        }
+        if (!hasAccess && insight.dealId) {
+          const deal = await storage.getDeal(insight.dealId, organizationId);
+          hasAccess = deal?.assignedUserId === userId;
+        }
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      
       await storage.markInsightAsRead(req.params.id, organizationId);
       res.json({ success: true });
     } catch (error) {
@@ -324,8 +401,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Email Templates endpoints
   app.get("/api/email-templates", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
-      const templates = await storage.getEmailTemplates(organizationId);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      const templates = await storage.getEmailTemplates(organizationId, isAdmin ? undefined : userId);
       res.json(templates);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch email templates" });
@@ -334,12 +411,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/email-templates/generate/:contactId", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
       const { purpose, context } = req.body;
       const contact = await storage.getContact(req.params.contactId, organizationId);
       
       if (!contact) {
         return res.status(404).json({ message: "Contact not found" });
+      }
+      
+      // Non-admin users can only generate templates for contacts assigned to them
+      if (!isAdmin && contact.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
       }
 
       const template = await openaiService.generateEmailTemplate(contact, purpose, context);
@@ -360,10 +442,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Lead Scoring endpoints
   app.post("/api/lead-scoring/:contactId", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
       const contact = await storage.getContact(req.params.contactId, organizationId);
       if (!contact) {
         return res.status(404).json({ message: "Contact not found" });
+      }
+      
+      // Non-admin users can only score contacts assigned to them
+      if (!isAdmin && contact.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
       }
 
       const deals = await storage.getDealsByContact(contact.id, organizationId);
@@ -386,7 +473,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Metrics endpoints
   app.get("/api/metrics", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
       const metrics = await storage.getCurrentMetrics(organizationId);
       if (!metrics) {
         return res.status(404).json({ message: "Metrics not found" });
@@ -399,10 +486,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/metrics/refresh", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
-      // Calculate real-time metrics
-      const contacts = await storage.getContacts(organizationId);
-      const deals = await storage.getDeals(organizationId);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      // Calculate real-time metrics (admins see all, non-admins see only their data)
+      const contacts = await storage.getContacts(organizationId, isAdmin ? undefined : userId);
+      const deals = await storage.getDeals(organizationId, isAdmin ? undefined : userId);
       
       const activeLeads = contacts.filter(c => c.status === "prospect").length;
       const closedDeals = deals.filter(d => d.stage === "closed_won");
@@ -669,12 +756,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AI Coaching endpoint that uses knowledge base
   app.post("/api/ai-coaching/:contactId", isAuthenticated, async (req, res) => {
     try {
-      const organizationId = await getOrganizationId(req);
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
       const { context, scenario } = req.body;
       const contact = await storage.getContact(req.params.contactId, organizationId);
       
       if (!contact) {
         return res.status(404).json({ message: "Contact not found" });
+      }
+      
+      // Non-admin users can only get coaching for contacts assigned to them
+      if (!isAdmin && contact.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
       }
       
       // Get relevant knowledge based on scenario

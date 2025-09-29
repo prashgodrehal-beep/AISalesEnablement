@@ -55,36 +55,36 @@ import {
 
 export interface IStorage {
   // Contacts
-  getContacts(organizationId: string): Promise<Contact[]>;
+  getContacts(organizationId: string, assignedUserId?: string): Promise<Contact[]>;
   getContact(id: string, organizationId: string): Promise<Contact | undefined>;
   createContact(contact: InsertContact): Promise<Contact>;
   updateContact(id: string, contact: Partial<Contact>, organizationId: string): Promise<Contact | undefined>;
   deleteContact(id: string, organizationId: string): Promise<void>;
-  getTopScoredContacts(organizationId: string, limit?: number): Promise<Contact[]>;
+  getTopScoredContacts(organizationId: string, limit?: number, assignedUserId?: string): Promise<Contact[]>;
 
   // Deals
-  getDeals(organizationId: string): Promise<Deal[]>;
+  getDeals(organizationId: string, assignedUserId?: string): Promise<Deal[]>;
   getDeal(id: string, organizationId: string): Promise<Deal | undefined>;
   createDeal(deal: InsertDeal): Promise<Deal>;
   updateDeal(id: string, deal: Partial<Deal>, organizationId: string): Promise<Deal | undefined>;
-  getDealsByStage(organizationId: string): Promise<Record<string, Deal[]>>;
+  getDealsByStage(organizationId: string, assignedUserId?: string): Promise<Record<string, Deal[]>>;
   getDealsByContact(contactId: string, organizationId: string): Promise<Deal[]>;
 
   // Activities
-  getActivities(organizationId: string): Promise<Activity[]>;
+  getActivities(organizationId: string, userId?: string): Promise<Activity[]>;
   getActivity(id: string, organizationId: string): Promise<Activity | undefined>;
   createActivity(activity: InsertActivity): Promise<Activity>;
   getActivitiesByContact(contactId: string, organizationId: string): Promise<Activity[]>;
 
   // AI Insights
-  getAiInsights(organizationId: string): Promise<AiInsight[]>;
+  getAiInsights(organizationId: string, userId?: string): Promise<AiInsight[]>;
   getAiInsight(id: string, organizationId: string): Promise<AiInsight | undefined>;
   createAiInsight(insight: InsertAiInsight): Promise<AiInsight>;
   markInsightAsRead(id: string, organizationId: string): Promise<void>;
-  getUnreadInsights(organizationId: string): Promise<AiInsight[]>;
+  getUnreadInsights(organizationId: string, userId?: string): Promise<AiInsight[]>;
 
   // Email Templates
-  getEmailTemplates(organizationId: string): Promise<EmailTemplate[]>;
+  getEmailTemplates(organizationId: string, userId?: string): Promise<EmailTemplate[]>;
   createEmailTemplate(template: InsertEmailTemplate): Promise<EmailTemplate>;
   getEmailTemplatesByContact(contactId: string, organizationId: string): Promise<EmailTemplate[]>;
 
@@ -143,9 +143,13 @@ export interface IStorage {
 
 export class DatabaseStorage implements IStorage {
   // Contacts
-  async getContacts(organizationId: string): Promise<Contact[]> {
+  async getContacts(organizationId: string, assignedUserId?: string): Promise<Contact[]> {
+    const conditions = [eq(contacts.organizationId, organizationId)];
+    if (assignedUserId) {
+      conditions.push(eq(contacts.assignedUserId, assignedUserId));
+    }
     return await db.select().from(contacts)
-      .where(eq(contacts.organizationId, organizationId))
+      .where(and(...conditions))
       .orderBy(desc(contacts.createdAt));
   }
 
@@ -181,19 +185,27 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(contacts.id, id), eq(contacts.organizationId, organizationId)));
   }
 
-  async getTopScoredContacts(organizationId: string, limit: number = 10): Promise<Contact[]> {
+  async getTopScoredContacts(organizationId: string, limit: number = 10, assignedUserId?: string): Promise<Contact[]> {
+    const conditions = [eq(contacts.organizationId, organizationId)];
+    if (assignedUserId) {
+      conditions.push(eq(contacts.assignedUserId, assignedUserId));
+    }
     return await db
       .select()
       .from(contacts)
-      .where(eq(contacts.organizationId, organizationId))
+      .where(and(...conditions))
       .orderBy(desc(contacts.score))
       .limit(limit);
   }
 
   // Deals
-  async getDeals(organizationId: string): Promise<Deal[]> {
+  async getDeals(organizationId: string, assignedUserId?: string): Promise<Deal[]> {
+    const conditions = [eq(deals.organizationId, organizationId)];
+    if (assignedUserId) {
+      conditions.push(eq(deals.assignedUserId, assignedUserId));
+    }
     return await db.select().from(deals)
-      .where(eq(deals.organizationId, organizationId))
+      .where(and(...conditions))
       .orderBy(desc(deals.createdAt));
   }
 
@@ -220,8 +232,8 @@ export class DatabaseStorage implements IStorage {
     return deal || undefined;
   }
 
-  async getDealsByStage(organizationId: string): Promise<Record<string, Deal[]>> {
-    const allDeals = await this.getDeals(organizationId);
+  async getDealsByStage(organizationId: string, assignedUserId?: string): Promise<Record<string, Deal[]>> {
+    const allDeals = await this.getDeals(organizationId, assignedUserId);
     const dealsByStage: Record<string, Deal[]> = {};
     
     for (const deal of allDeals) {
@@ -243,9 +255,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Activities
-  async getActivities(organizationId: string): Promise<Activity[]> {
+  async getActivities(organizationId: string, userId?: string): Promise<Activity[]> {
+    const conditions = [eq(activities.organizationId, organizationId)];
+    if (userId) {
+      conditions.push(eq(activities.userId, userId));
+    }
     return await db.select().from(activities)
-      .where(eq(activities.organizationId, organizationId))
+      .where(and(...conditions))
       .orderBy(desc(activities.createdAt));
   }
 
@@ -272,10 +288,42 @@ export class DatabaseStorage implements IStorage {
   }
 
   // AI Insights
-  async getAiInsights(organizationId: string): Promise<AiInsight[]> {
-    return await db.select().from(aiInsights)
-      .where(eq(aiInsights.organizationId, organizationId))
-      .orderBy(desc(aiInsights.createdAt));
+  async getAiInsights(organizationId: string, userId?: string): Promise<AiInsight[]> {
+    if (!userId) {
+      // Admin users see all insights
+      return await db.select().from(aiInsights)
+        .where(eq(aiInsights.organizationId, organizationId))
+        .orderBy(desc(aiInsights.createdAt));
+    }
+    
+    // Non-admin users see insights for their assigned contacts/deals
+    return await db.select({
+      id: aiInsights.id,
+      organizationId: aiInsights.organizationId,
+      contactId: aiInsights.contactId,
+      dealId: aiInsights.dealId,
+      type: aiInsights.type,
+      title: aiInsights.title,
+      description: aiInsights.description,
+      actionable: aiInsights.actionable,
+      priority: aiInsights.priority,
+      metadata: aiInsights.metadata,
+      createdAt: aiInsights.createdAt,
+      isRead: aiInsights.isRead,
+    })
+    .from(aiInsights)
+    .leftJoin(contacts, eq(aiInsights.contactId, contacts.id))
+    .leftJoin(deals, eq(aiInsights.dealId, deals.id))
+    .where(
+      and(
+        eq(aiInsights.organizationId, organizationId),
+        or(
+          eq(contacts.assignedUserId, userId),
+          eq(deals.assignedUserId, userId)
+        )
+      )
+    )
+    .orderBy(desc(aiInsights.createdAt));
   }
 
   async getAiInsight(id: string, organizationId: string): Promise<AiInsight | undefined> {
@@ -299,16 +347,73 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(aiInsights.id, id), eq(aiInsights.organizationId, organizationId)));
   }
 
-  async getUnreadInsights(organizationId: string): Promise<AiInsight[]> {
-    return await db
-      .select()
-      .from(aiInsights)
-      .where(and(eq(aiInsights.isRead, false), eq(aiInsights.organizationId, organizationId)))
-      .orderBy(desc(aiInsights.createdAt));
+  async getUnreadInsights(organizationId: string, userId?: string): Promise<AiInsight[]> {
+    if (!userId) {
+      // Admin users see all unread insights
+      return await db
+        .select()
+        .from(aiInsights)
+        .where(and(eq(aiInsights.isRead, false), eq(aiInsights.organizationId, organizationId)))
+        .orderBy(desc(aiInsights.createdAt));
+    }
+    
+    // Non-admin users see unread insights for their assigned contacts/deals
+    return await db.select({
+      id: aiInsights.id,
+      organizationId: aiInsights.organizationId,
+      contactId: aiInsights.contactId,
+      dealId: aiInsights.dealId,
+      type: aiInsights.type,
+      title: aiInsights.title,
+      description: aiInsights.description,
+      actionable: aiInsights.actionable,
+      priority: aiInsights.priority,
+      metadata: aiInsights.metadata,
+      createdAt: aiInsights.createdAt,
+      isRead: aiInsights.isRead,
+    })
+    .from(aiInsights)
+    .leftJoin(contacts, eq(aiInsights.contactId, contacts.id))
+    .leftJoin(deals, eq(aiInsights.dealId, deals.id))
+    .where(
+      and(
+        eq(aiInsights.isRead, false),
+        eq(aiInsights.organizationId, organizationId),
+        or(
+          eq(contacts.assignedUserId, userId),
+          eq(deals.assignedUserId, userId)
+        )
+      )
+    )
+    .orderBy(desc(aiInsights.createdAt));
   }
 
   // Email Templates
-  async getEmailTemplates(organizationId: string): Promise<EmailTemplate[]> {
+  async getEmailTemplates(organizationId: string, userId?: string): Promise<EmailTemplate[]> {
+    if (userId) {
+      // Non-admin users can only see templates for contacts assigned to them
+      return await db.select({
+        id: emailTemplates.id,
+        organizationId: emailTemplates.organizationId,
+        contactId: emailTemplates.contactId,
+        subject: emailTemplates.subject,
+        content: emailTemplates.content,
+        purpose: emailTemplates.purpose,
+        context: emailTemplates.context,
+        createdAt: emailTemplates.createdAt,
+      })
+      .from(emailTemplates)
+      .leftJoin(contacts, eq(emailTemplates.contactId, contacts.id))
+      .where(
+        and(
+          eq(emailTemplates.organizationId, organizationId),
+          eq(contacts.assignedUserId, userId)
+        )
+      )
+      .orderBy(desc(emailTemplates.createdAt));
+    }
+    
+    // Admin users see all templates in the organization
     return await db.select().from(emailTemplates)
       .where(eq(emailTemplates.organizationId, organizationId))
       .orderBy(desc(emailTemplates.createdAt));
