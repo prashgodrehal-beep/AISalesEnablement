@@ -84,10 +84,10 @@ function ImportExcelPipeline() {
       return;
     }
 
-    importExcelMutation.mutate({
-      fileName: "sales_pipeline_b2b_1757857140959.xlsx",
-      salesHeadEmail: salesHeadEmail || undefined,
-      createAutomationRules: createRules
+    toast({
+      title: "Feature Unavailable",
+      description: "Please upload your own Excel file using the upload section below",
+      variant: "destructive"
     });
   };
 
@@ -96,71 +96,27 @@ function ImportExcelPipeline() {
       <div className="border-2 border-blue-200 rounded-lg p-4 bg-blue-50 dark:bg-blue-950">
         <div className="flex items-center gap-2 mb-2">
           <FileSpreadsheet className="w-5 h-5 text-blue-600" />
-          <span className="font-medium text-blue-900 dark:text-blue-100">Excel File Ready for Import</span>
+          <span className="font-medium text-blue-900 dark:text-blue-100">Excel Import Format Requirements</span>
         </div>
         <p className="text-sm text-blue-700 dark:text-blue-300 mb-3">
-          Your B2B sales pipeline Excel file contains <strong>100+ deals</strong> with sales reps: Ramesh Kumar, Priya Nair, Sunil Verma, and others.
+          Your Excel file should contain the following sheets and columns:
         </p>
-        <div className="text-xs text-blue-600 dark:text-blue-400">
-          File: sales_pipeline_b2b_1757857140959.xlsx • 12 sheets • Deals, Contacts, Products, Users
+        <div className="text-xs text-blue-600 dark:text-blue-400 space-y-1">
+          <div><strong>Contacts Sheet:</strong> Name, Email, Company, Phone, Status</div>
+          <div><strong>Deals Sheet:</strong> Title, Value, Stage, Contact Email, Assigned User</div>
+          <div><strong>Users Sheet:</strong> Name, Email, Role (optional)</div>
+          <div className="mt-2 text-blue-500">Upload your own Excel file using the section below</div>
         </div>
       </div>
 
-      <div className="space-y-4">
-        <div>
-          <Label htmlFor="sales-head-email">Sales Head Email (for weekly analytics reports)</Label>
-          <Input
-            id="sales-head-email"
-            type="email"
-            placeholder="manager@company.com"
-            value={salesHeadEmail}
-            onChange={(e) => setSalesHeadEmail(e.target.value)}
-            data-testid="input-sales-head-email"
-            className="mt-1"
-          />
-          <p className="text-xs text-muted-foreground mt-1">
-            The sales manager who will receive weekly analytics and team performance reports
-          </p>
-        </div>
-
-        <div className="flex items-center space-x-2">
-          <Switch
-            id="create-automation-rules"
-            checked={createRules}
-            onCheckedChange={setCreateRules}
-            data-testid="switch-create-rules"
-          />
-          <Label htmlFor="create-automation-rules">Create default AI automation rules</Label>
-        </div>
-
-        {createRules && (
-          <div className="bg-gray-50 dark:bg-gray-900 p-3 rounded border text-sm">
-            <p className="font-medium mb-2">Default automation rules that will be created:</p>
-            <ul className="space-y-1 text-muted-foreground">
-              <li>• <strong>Daily Sales Activity Report</strong> - 8 AM weekdays for all sales reps</li>
-              <li>• <strong>Weekly Analytics Report</strong> - 9 AM Mondays for sales head</li>
-              <li>• <strong>Stale Lead Alert System</strong> - 10 AM daily for inactive leads (7+ days)</li>
-            </ul>
-          </div>
-        )}
+      <div className="text-center py-4">
+        <p className="text-sm text-muted-foreground mb-3">
+          To import your sales pipeline data, please use the file upload section below.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Make sure your Excel file follows the format requirements shown above.
+        </p>
       </div>
-
-      <Button
-        onClick={handleImportPipeline}
-        disabled={importExcelMutation.isPending}
-        className="w-full"
-        data-testid="button-import-pipeline"
-      >
-        <Download className="w-4 h-4 mr-2" />
-        {importExcelMutation.isPending ? "Importing Pipeline Data..." : "Import Pipeline & Setup AI Agent"}
-      </Button>
-
-      {importExcelMutation.isSuccess && (
-        <div className="flex items-center gap-2 text-green-600 bg-green-50 dark:bg-green-950 p-3 rounded">
-          <CheckCircle className="w-5 h-5" />
-          <span className="text-sm font-medium">Pipeline imported successfully! AI automation rules are now active.</span>
-        </div>
-      )}
     </div>
   );
 }

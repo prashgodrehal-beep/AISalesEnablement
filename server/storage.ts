@@ -836,10 +836,16 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Pipeline Uploads
-  async getPipelineUploads(): Promise<PipelineUpload[]> {
+  async getPipelineUploads(organizationId?: string): Promise<PipelineUpload[]> {
+    const conditions = [];
+    if (organizationId) {
+      conditions.push(eq(pipelineUploads.organizationId, organizationId));
+    }
+    
     return await db
       .select()
       .from(pipelineUploads)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(desc(pipelineUploads.uploadedAt));
   }
 

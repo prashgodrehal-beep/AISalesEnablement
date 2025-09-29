@@ -962,8 +962,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/automation/uploads", isAuthenticated, async (req, res) => {
     try {
-      // Note: Pipeline uploads may need organizationId filtering in the future
-      const uploads = await storage.getPipelineUploads();
+      const { organizationId } = await getUserContext(req);
+      const uploads = await storage.getPipelineUploads(organizationId);
       res.json(uploads);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch pipeline uploads", error: error instanceof Error ? error.message : String(error) });
