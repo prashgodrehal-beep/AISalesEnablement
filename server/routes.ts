@@ -38,10 +38,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Helper function to get organization ID from authenticated request
+  async function getOrganizationId(req: any): Promise<string> {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    if (!user?.organizationId) {
+      throw new Error('User organization not found');
+    }
+    return user.organizationId;
+  }
+
   // Contacts endpoints - Protected
   app.get("/api/contacts", isAuthenticated, async (req, res) => {
     try {
-      const contacts = await storage.getContacts();
+      const organizationId = await getOrganizationId(req);
+      const contacts = await storage.getContacts(organizationId);
       res.json(contacts);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch contacts" });
@@ -50,8 +61,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/contacts/top-scored", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       const limit = parseInt(req.query.limit as string) || 10;
-      const contacts = await storage.getTopScoredContacts(limit);
+      const contacts = await storage.getTopScoredContacts(organizationId, limit);
       res.json(contacts);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch top scored contacts" });
@@ -60,7 +72,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/contacts/:id", isAuthenticated, async (req, res) => {
     try {
-      const contact = await storage.getContact(req.params.id);
+      const organizationId = await getOrganizationId(req);
+      const contact = await storage.getContact(req.params.id, organizationId);
       if (!contact) {
         return res.status(404).json({ message: "Contact not found" });
       }
@@ -72,8 +85,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/contacts", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       const validatedData = insertContactSchema.parse(req.body);
-      const contact = await storage.createContact(validatedData);
+      const contact = await storage.createContact({ ...validatedData, organizationId });
       
       // Automatically generate AI insights for new contact
       try {
@@ -85,7 +99,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           title: insight.title,
           description: insight.description,
           priority: insight.priority,
-          metadata: insight.metadata
+          metadata: insight.metadata,
+          organizationId
         });
         console.log(`[AI INSIGHTS] Generated insight for new contact: ${contact.name}`);
       } catch (insightError) {
@@ -101,8 +116,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put("/api/contacts/:id", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       const validatedData = insertContactSchema.partial().parse(req.body);
-      const contact = await storage.updateContact(req.params.id, validatedData);
+      const contact = await storage.updateContact(req.params.id, validatedData, organizationId);
       if (!contact) {
         return res.status(404).json({ message: "Contact not found" });
       }
@@ -114,7 +130,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/contacts/:id", isAuthenticated, async (req, res) => {
     try {
-      await storage.deleteContact(req.params.id);
+      const organizationId = await getOrganizationId(req);
+      await storage.deleteContact(req.params.id, organizationId);
       res.status(204).send();
     } catch (error) {
       res.status(500).json({ message: "Failed to delete contact" });
@@ -124,7 +141,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Deals endpoints
   app.get("/api/deals", isAuthenticated, async (req, res) => {
     try {
-      const deals = await storage.getDeals();
+      const organizationId = await getOrganizationId(req);
+      const deals = await storage.getDeals(organizationId);
       res.json(deals);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch deals" });
@@ -133,7 +151,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/deals/by-stage", isAuthenticated, async (req, res) => {
     try {
-      const dealsByStage = await storage.getDealsByStage();
+      const organizationId = await getOrganizationId(req);
+      const dealsByStage = await storage.getDealsByStage(organizationId);
       
       // Calculate totals for each stage
       const pipelineData = {
@@ -167,12 +186,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/deals", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       const validatedData = insertDealSchema.parse(req.body);
-      const deal = await storage.createDeal(validatedData);
+      const deal = await storage.createDeal({ ...validatedData, organizationId });
       
       // Automatically generate AI insights for new deal
       try {
-        const contact = await storage.getContact(deal.contactId);
+        const contact = await storage.getContact(deal.contactId, organizationId);
         if (contact) {
           const insight = await openaiService.generateDealInsights(deal, contact);
           
@@ -192,7 +212,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
               dealValue: deal.value,
               dealStage: deal.stage,
               dealProbability: probability
-            }
+            },
+            organizationId
           });
           console.log(`[AI INSIGHTS] Generated insight for new deal: ${deal.title}`);
         }
@@ -209,8 +230,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put("/api/deals/:id", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       const validatedData = insertDealSchema.partial().parse(req.body);
-      const deal = await storage.updateDeal(req.params.id, validatedData);
+      const deal = await storage.updateDeal(req.params.id, validatedData, organizationId);
       if (!deal) {
         return res.status(404).json({ message: "Deal not found" });
       }
@@ -223,7 +245,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Activities endpoints
   app.get("/api/activities", isAuthenticated, async (req, res) => {
     try {
-      const activities = await storage.getActivities();
+      const organizationId = await getOrganizationId(req);
+      const activities = await storage.getActivities(organizationId);
       res.json(activities);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch activities" });
@@ -232,8 +255,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/activities", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       const validatedData = insertActivitySchema.parse(req.body);
-      const activity = await storage.createActivity(validatedData);
+      const activity = await storage.createActivity({ ...validatedData, organizationId });
       res.status(201).json(activity);
     } catch (error) {
       res.status(400).json({ message: "Invalid activity data", error: error instanceof Error ? error.message : String(error) });
@@ -243,7 +267,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AI Insights endpoints
   app.get("/api/ai-insights", isAuthenticated, async (req, res) => {
     try {
-      const insights = await storage.getAiInsights();
+      const organizationId = await getOrganizationId(req);
+      const insights = await storage.getAiInsights(organizationId);
       res.json(insights);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch AI insights" });
@@ -252,7 +277,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/ai-insights/unread", isAuthenticated, async (req, res) => {
     try {
-      const insights = await storage.getUnreadInsights();
+      const organizationId = await getOrganizationId(req);
+      const insights = await storage.getUnreadInsights(organizationId);
       res.json(insights);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch unread insights" });
@@ -261,7 +287,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/ai-insights/generate/:contactId", isAuthenticated, async (req, res) => {
     try {
-      const contact = await storage.getContact(req.params.contactId);
+      const organizationId = await getOrganizationId(req);
+      const contact = await storage.getContact(req.params.contactId, organizationId);
       if (!contact) {
         return res.status(404).json({ message: "Contact not found" });
       }
@@ -274,7 +301,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         title: insight.title,
         description: insight.description,
         priority: insight.priority,
-        metadata: insight.metadata
+        metadata: insight.metadata,
+        organizationId
       });
 
       res.json(aiInsight);
@@ -285,7 +313,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put("/api/ai-insights/:id/read", isAuthenticated, async (req, res) => {
     try {
-      await storage.markInsightAsRead(req.params.id);
+      const organizationId = await getOrganizationId(req);
+      await storage.markInsightAsRead(req.params.id, organizationId);
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ message: "Failed to mark insight as read" });
@@ -295,7 +324,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Email Templates endpoints
   app.get("/api/email-templates", isAuthenticated, async (req, res) => {
     try {
-      const templates = await storage.getEmailTemplates();
+      const organizationId = await getOrganizationId(req);
+      const templates = await storage.getEmailTemplates(organizationId);
       res.json(templates);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch email templates" });
@@ -304,8 +334,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/email-templates/generate/:contactId", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       const { purpose, context } = req.body;
-      const contact = await storage.getContact(req.params.contactId);
+      const contact = await storage.getContact(req.params.contactId, organizationId);
       
       if (!contact) {
         return res.status(404).json({ message: "Contact not found" });
@@ -316,7 +347,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         contactId: contact.id,
         subject: template.subject,
         content: template.content,
-        type: template.type
+        type: template.type,
+        organizationId
       });
 
       res.json(emailTemplate);
@@ -328,13 +360,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Lead Scoring endpoints
   app.post("/api/lead-scoring/:contactId", isAuthenticated, async (req, res) => {
     try {
-      const contact = await storage.getContact(req.params.contactId);
+      const organizationId = await getOrganizationId(req);
+      const contact = await storage.getContact(req.params.contactId, organizationId);
       if (!contact) {
         return res.status(404).json({ message: "Contact not found" });
       }
 
-      const deals = await storage.getDealsByContact(contact.id);
-      const activities = await storage.getActivitiesByContact(contact.id);
+      const deals = await storage.getDealsByContact(contact.id, organizationId);
+      const activities = await storage.getActivitiesByContact(contact.id, organizationId);
       
       const leadScore = await openaiService.scoreContact(contact, { deals, activities });
       
@@ -342,7 +375,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.updateContact(contact.id, { 
         score: leadScore.score,
         engagementScore: leadScore.score 
-      });
+      }, organizationId);
 
       res.json(leadScore);
     } catch (error) {
@@ -353,7 +386,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Metrics endpoints
   app.get("/api/metrics", isAuthenticated, async (req, res) => {
     try {
-      const metrics = await storage.getCurrentMetrics();
+      const organizationId = await getOrganizationId(req);
+      const metrics = await storage.getCurrentMetrics(organizationId);
       if (!metrics) {
         return res.status(404).json({ message: "Metrics not found" });
       }
@@ -365,9 +399,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/metrics/refresh", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       // Calculate real-time metrics
-      const contacts = await storage.getContacts();
-      const deals = await storage.getDeals();
+      const contacts = await storage.getContacts(organizationId);
+      const deals = await storage.getDeals(organizationId);
       
       const activeLeads = contacts.filter(c => c.status === "prospect").length;
       const closedDeals = deals.filter(d => d.stage === "closed_won");
@@ -398,7 +433,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         conversionRate: conversionRate.toFixed(1),
         revenue: totalRevenue.toFixed(2),
         dealsClosed: closedDeals.length,
-      });
+      }, organizationId);
 
       res.json(metrics);
     } catch (error) {
@@ -409,11 +444,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AI-powered bulk actions
   app.post("/api/ai/analyze-pipeline", isAuthenticated, async (req, res) => {
     try {
-      const deals = await storage.getDeals();
+      const organizationId = await getOrganizationId(req);
+      const deals = await storage.getDeals(organizationId);
       const notifications = [];
       
       for (const deal of deals) {
-        const health = await storage.getDealHealth(deal.id);
+        const health = await storage.getDealHealth(deal.id, organizationId);
         if (health && health.riskScore && health.riskScore > 60) {
           // Create high-priority notification for at-risk deals
           const notification = await storage.createNotification({
@@ -423,7 +459,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             message: `${deal.title} (${deal.value}) has been identified as at-risk with ${health.stagnationDays} days of stagnation`,
             priority: 'high',
             actionRequired: true,
-            metadata: { dealId: deal.id, riskScore: health.riskScore }
+            metadata: { dealId: deal.id, riskScore: health.riskScore },
+            organizationId
           });
           notifications.push(notification);
         }
@@ -437,9 +474,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/ai/generate-daily-actions", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       const { userId } = req.body;
-      const contacts = await storage.getContacts();
-      const deals = await storage.getDeals();
+      const contacts = await storage.getContacts(organizationId);
+      const deals = await storage.getDeals(organizationId);
       const actions = [];
       
       // Generate follow-up actions for stale contacts
@@ -457,7 +495,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           message: `${contact.name} from ${contact.company} hasn't been contacted in over 7 days`,
           priority: 'medium',
           actionRequired: true,
-          metadata: { contactId: contact.id, daysSinceContact: 7 }
+          metadata: { contactId: contact.id, daysSinceContact: 7 },
+          organizationId
         });
         actions.push(notification);
       }
@@ -471,8 +510,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Data hygiene analysis endpoint
   app.post("/api/data-hygiene/analyze", isAuthenticated, async (req, res) => {
     try {
-      const contacts = await storage.getContacts();
-      const deals = await storage.getDeals();
+      const organizationId = await getOrganizationId(req);
+      const contacts = await storage.getContacts(organizationId);
+      const deals = await storage.getDeals(organizationId);
       const issues = [];
       
       // Check for missing contact information
@@ -484,7 +524,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             issueType: 'missing_email',
             severity: 'high',
             description: `Contact ${contact.name} is missing email address`,
-            autoFixable: false
+            autoFixable: false,
+            organizationId
           });
           issues.push(issue);
         }
@@ -496,7 +537,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             issueType: 'missing_phone',
             severity: 'medium',
             description: `Contact ${contact.name} is missing phone number`,
-            autoFixable: false
+            autoFixable: false,
+            organizationId
           });
           issues.push(issue);
         }
@@ -508,7 +550,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             issueType: 'missing_company',
             severity: 'medium',
             description: `Contact ${contact.name} is missing company information`,
-            autoFixable: false
+            autoFixable: false,
+            organizationId
           });
           issues.push(issue);
         }
@@ -526,7 +569,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             issueType: 'stale_data',
             severity: 'medium',
             description: `Deal ${deal.title} hasn't been updated in ${Math.round(daysSinceUpdate)} days`,
-            autoFixable: false
+            autoFixable: false,
+            organizationId
           });
           issues.push(issue);
         }
@@ -609,9 +653,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       ];
       
+      const organizationId = await getOrganizationId(req);
       const createdEntries = [];
       for (const entry of trainingData) {
-        const created = await storage.createKnowledgeEntry(entry);
+        const created = await storage.createKnowledgeEntry({ ...entry, organizationId });
         createdEntries.push(created);
       }
       
@@ -624,15 +669,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AI Coaching endpoint that uses knowledge base
   app.post("/api/ai-coaching/:contactId", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       const { context, scenario } = req.body;
-      const contact = await storage.getContact(req.params.contactId);
+      const contact = await storage.getContact(req.params.contactId, organizationId);
       
       if (!contact) {
         return res.status(404).json({ message: "Contact not found" });
       }
       
       // Get relevant knowledge based on scenario
-      const relevantKnowledge = await storage.searchKnowledge(scenario || 'sales process', undefined);
+      const relevantKnowledge = await storage.searchKnowledge(scenario || 'sales process', organizationId, undefined);
       
       // Generate coaching insight using knowledge context
       const coachingInsight = await openaiService.generateCoachingInsight(contact, context || 'General coaching request', relevantKnowledge);
@@ -644,7 +690,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         title: coachingInsight.title,
         description: coachingInsight.description,
         priority: coachingInsight.priority,
-        metadata: coachingInsight.metadata
+        metadata: coachingInsight.metadata,
+        organizationId
       });
       
       res.json({ coaching: coachingInsight, insight: aiInsight });
@@ -656,13 +703,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Knowledge base management endpoints
   app.post("/api/knowledge-base/prompts", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       const { title, content, category, tags, scenario } = req.body;
       
       const entry = await storage.createKnowledgeEntry({
         title,
         content,
         category: category || 'coaching_scenarios',
-        tags: tags || [scenario || 'general']
+        tags: tags || [scenario || 'general'],
+        organizationId
       });
       
       res.status(201).json({ message: "New coaching prompt added", entry });
@@ -674,7 +723,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get knowledge by category for training review
   app.get("/api/knowledge-base/category/:category", isAuthenticated, async (req, res) => {
     try {
-      const knowledge = await storage.searchKnowledge('', req.params.category);
+      const organizationId = await getOrganizationId(req);
+      const knowledge = await storage.searchKnowledge('', organizationId, req.params.category);
       res.json(knowledge);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch knowledge", error: error instanceof Error ? error.message : String(error) });
@@ -686,6 +736,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Automation Rules
   app.get("/api/automation/rules", isAuthenticated, async (req, res) => {
     try {
+      // Note: Automation rules may be global or organization-specific depending on requirements
+      // For now, fetching all rules but this may need organizationId filtering in the future
       const rules = await storage.getAutomationRules();
       res.json(rules);
     } catch (error) {
@@ -695,8 +747,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/automation/rules", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       const validatedData = insertAutomationRuleSchema.parse(req.body);
-      const rule = await storage.createAutomationRule(validatedData);
+      const rule = await storage.createAutomationRule({ ...validatedData, organizationId });
       
       // Schedule the rule if it's active
       if (rule.isActive) {
@@ -709,7 +762,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/automation/rules/:id", async (req, res) => {
+  app.patch("/api/automation/rules/:id", isAuthenticated, async (req, res) => {
     try {
       const rule = await storage.updateAutomationRule(req.params.id, req.body);
       
@@ -753,6 +806,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Automation Logs
   app.get("/api/automation/logs", isAuthenticated, async (req, res) => {
     try {
+      // Note: Automation logs may be global or organization-specific depending on requirements
       const logs = await storage.getAutomationLogs();
       res.json(logs);
     } catch (error) {
@@ -781,6 +835,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "No file uploaded" });
       }
 
+      // Note: Pipeline uploads may need organizationId filtering in the future
       const uploadRecord = await storage.createPipelineUpload({
         filename: req.file.filename,
         originalName: req.file.originalname,
@@ -815,6 +870,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/automation/uploads", isAuthenticated, async (req, res) => {
     try {
+      // Note: Pipeline uploads may need organizationId filtering in the future
       const uploads = await storage.getPipelineUploads();
       res.json(uploads);
     } catch (error) {
@@ -855,7 +911,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Users endpoints
   app.get("/api/users", isAuthenticated, async (req, res) => {
     try {
-      const users = await storage.getUsers();
+      const organizationId = await getOrganizationId(req);
+      const users = await storage.getUsers(organizationId);
       res.json(users);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch users" });

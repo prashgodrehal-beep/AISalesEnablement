@@ -52,95 +52,98 @@ import {
 
 export interface IStorage {
   // Contacts
-  getContacts(): Promise<Contact[]>;
-  getContact(id: string): Promise<Contact | undefined>;
+  getContacts(organizationId: string): Promise<Contact[]>;
+  getContact(id: string, organizationId: string): Promise<Contact | undefined>;
   createContact(contact: InsertContact): Promise<Contact>;
-  updateContact(id: string, contact: Partial<Contact>): Promise<Contact | undefined>;
-  deleteContact(id: string): Promise<void>;
-  getTopScoredContacts(limit?: number): Promise<Contact[]>;
+  updateContact(id: string, contact: Partial<Contact>, organizationId: string): Promise<Contact | undefined>;
+  deleteContact(id: string, organizationId: string): Promise<void>;
+  getTopScoredContacts(organizationId: string, limit?: number): Promise<Contact[]>;
 
   // Deals
-  getDeals(): Promise<Deal[]>;
-  getDeal(id: string): Promise<Deal | undefined>;
+  getDeals(organizationId: string): Promise<Deal[]>;
+  getDeal(id: string, organizationId: string): Promise<Deal | undefined>;
   createDeal(deal: InsertDeal): Promise<Deal>;
-  updateDeal(id: string, deal: Partial<Deal>): Promise<Deal | undefined>;
-  getDealsByStage(): Promise<Record<string, Deal[]>>;
-  getDealsByContact(contactId: string): Promise<Deal[]>;
+  updateDeal(id: string, deal: Partial<Deal>, organizationId: string): Promise<Deal | undefined>;
+  getDealsByStage(organizationId: string): Promise<Record<string, Deal[]>>;
+  getDealsByContact(contactId: string, organizationId: string): Promise<Deal[]>;
 
   // Activities
-  getActivities(): Promise<Activity[]>;
-  getActivity(id: string): Promise<Activity | undefined>;
+  getActivities(organizationId: string): Promise<Activity[]>;
+  getActivity(id: string, organizationId: string): Promise<Activity | undefined>;
   createActivity(activity: InsertActivity): Promise<Activity>;
-  getActivitiesByContact(contactId: string): Promise<Activity[]>;
+  getActivitiesByContact(contactId: string, organizationId: string): Promise<Activity[]>;
 
   // AI Insights
-  getAiInsights(): Promise<AiInsight[]>;
-  getAiInsight(id: string): Promise<AiInsight | undefined>;
+  getAiInsights(organizationId: string): Promise<AiInsight[]>;
+  getAiInsight(id: string, organizationId: string): Promise<AiInsight | undefined>;
   createAiInsight(insight: InsertAiInsight): Promise<AiInsight>;
-  markInsightAsRead(id: string): Promise<void>;
-  getUnreadInsights(): Promise<AiInsight[]>;
+  markInsightAsRead(id: string, organizationId: string): Promise<void>;
+  getUnreadInsights(organizationId: string): Promise<AiInsight[]>;
 
   // Email Templates
-  getEmailTemplates(): Promise<EmailTemplate[]>;
+  getEmailTemplates(organizationId: string): Promise<EmailTemplate[]>;
   createEmailTemplate(template: InsertEmailTemplate): Promise<EmailTemplate>;
-  getEmailTemplatesByContact(contactId: string): Promise<EmailTemplate[]>;
+  getEmailTemplatesByContact(contactId: string, organizationId: string): Promise<EmailTemplate[]>;
 
   // Metrics
-  getCurrentMetrics(): Promise<Metrics | undefined>;
-  updateMetrics(metrics: Partial<Metrics>): Promise<Metrics>;
+  getCurrentMetrics(organizationId: string): Promise<Metrics | undefined>;
+  updateMetrics(metrics: Partial<Metrics>, organizationId: string): Promise<Metrics>;
   
   // AGENTIC CRM FEATURES
   
   // Users - Required for Replit Auth
-  getUsers(): Promise<User[]>;
+  getUsers(organizationId?: string): Promise<User[]>;
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, user: Partial<User>): Promise<User | undefined>;
   
   // Agent Notifications
-  getNotifications(userId?: string): Promise<AgentNotification[]>;
-  getUnreadNotifications(userId: string): Promise<AgentNotification[]>;
+  getNotifications(organizationId: string, userId?: string): Promise<AgentNotification[]>;
+  getUnreadNotifications(userId: string, organizationId: string): Promise<AgentNotification[]>;
   createNotification(notification: InsertAgentNotification): Promise<AgentNotification>;
-  markNotificationRead(id: string): Promise<void>;
+  markNotificationRead(id: string, organizationId: string): Promise<void>;
   
   // Pipeline Health
-  getPipelineHealth(): Promise<PipelineHealth[]>;
-  getAtRiskDeals(): Promise<PipelineHealth[]>;
-  getDealHealth(dealId: string): Promise<PipelineHealth | undefined>;
-  updateDealHealth(dealId: string, updates: Partial<PipelineHealth>): Promise<PipelineHealth | undefined>;
+  getPipelineHealth(organizationId: string): Promise<PipelineHealth[]>;
+  getAtRiskDeals(organizationId: string): Promise<PipelineHealth[]>;
+  getDealHealth(dealId: string, organizationId: string): Promise<PipelineHealth | undefined>;
+  updateDealHealth(dealId: string, updates: Partial<PipelineHealth>, organizationId: string): Promise<PipelineHealth | undefined>;
   
   // Data Hygiene
-  getDataHygieneIssues(): Promise<DataHygiene[]>;
-  getUnresolvedIssues(): Promise<DataHygiene[]>;
+  getDataHygieneIssues(organizationId: string): Promise<DataHygiene[]>;
+  getUnresolvedIssues(organizationId: string): Promise<DataHygiene[]>;
   createHygieneIssue(issue: InsertDataHygiene): Promise<DataHygiene>;
-  resolveHygieneIssue(id: string, resolvedBy: string): Promise<void>;
+  resolveHygieneIssue(id: string, resolvedBy: string, organizationId: string): Promise<void>;
   
   // Post-Call Actions
-  getPostCallActions(): Promise<PostCallAction[]>;
-  getActionsByContact(contactId: string): Promise<PostCallAction[]>;
+  getPostCallActions(organizationId: string): Promise<PostCallAction[]>;
+  getActionsByContact(contactId: string, organizationId: string): Promise<PostCallAction[]>;
   createPostCallAction(action: InsertPostCallAction): Promise<PostCallAction>;
-  completeAction(id: string): Promise<void>;
+  completeAction(id: string, organizationId: string): Promise<void>;
   
   // Knowledge Base
-  getKnowledgeBase(): Promise<KnowledgeBase[]>;
-  searchKnowledge(query: string, category?: string): Promise<KnowledgeBase[]>;
+  getKnowledgeBase(organizationId: string): Promise<KnowledgeBase[]>;
+  searchKnowledge(query: string, organizationId: string, category?: string): Promise<KnowledgeBase[]>;
   createKnowledgeEntry(entry: InsertKnowledgeBase): Promise<KnowledgeBase>;
   
   // Daily Briefings
-  getLatestBriefings(userId: string, limit?: number): Promise<DailyBriefing[]>;
-  getDailyBriefing(userId: string, date: Date): Promise<DailyBriefing | undefined>;
+  getLatestBriefings(userId: string, organizationId: string, limit?: number): Promise<DailyBriefing[]>;
+  getDailyBriefing(userId: string, organizationId: string, date: Date): Promise<DailyBriefing | undefined>;
   createDailyBriefing(briefing: InsertDailyBriefing): Promise<DailyBriefing>;
 }
 
 export class DatabaseStorage implements IStorage {
   // Contacts
-  async getContacts(): Promise<Contact[]> {
-    return await db.select().from(contacts).orderBy(desc(contacts.createdAt));
+  async getContacts(organizationId: string): Promise<Contact[]> {
+    return await db.select().from(contacts)
+      .where(eq(contacts.organizationId, organizationId))
+      .orderBy(desc(contacts.createdAt));
   }
 
-  async getContact(id: string): Promise<Contact | undefined> {
-    const [contact] = await db.select().from(contacts).where(eq(contacts.id, id));
+  async getContact(id: string, organizationId: string): Promise<Contact | undefined> {
+    const [contact] = await db.select().from(contacts)
+      .where(and(eq(contacts.id, id), eq(contacts.organizationId, organizationId)));
     return contact || undefined;
   }
 
@@ -155,36 +158,40 @@ export class DatabaseStorage implements IStorage {
     return contact;
   }
 
-  async updateContact(id: string, contactUpdate: Partial<Contact>): Promise<Contact | undefined> {
+  async updateContact(id: string, contactUpdate: Partial<Contact>, organizationId: string): Promise<Contact | undefined> {
     const [contact] = await db
       .update(contacts)
       .set({ ...contactUpdate, updatedAt: new Date() })
-      .where(eq(contacts.id, id))
+      .where(and(eq(contacts.id, id), eq(contacts.organizationId, organizationId)))
       .returning();
     return contact || undefined;
   }
 
-  async deleteContact(id: string): Promise<void> {
+  async deleteContact(id: string, organizationId: string): Promise<void> {
     await db
       .delete(contacts)
-      .where(eq(contacts.id, id));
+      .where(and(eq(contacts.id, id), eq(contacts.organizationId, organizationId)));
   }
 
-  async getTopScoredContacts(limit: number = 10): Promise<Contact[]> {
+  async getTopScoredContacts(organizationId: string, limit: number = 10): Promise<Contact[]> {
     return await db
       .select()
       .from(contacts)
+      .where(eq(contacts.organizationId, organizationId))
       .orderBy(desc(contacts.score))
       .limit(limit);
   }
 
   // Deals
-  async getDeals(): Promise<Deal[]> {
-    return await db.select().from(deals).orderBy(desc(deals.createdAt));
+  async getDeals(organizationId: string): Promise<Deal[]> {
+    return await db.select().from(deals)
+      .where(eq(deals.organizationId, organizationId))
+      .orderBy(desc(deals.createdAt));
   }
 
-  async getDeal(id: string): Promise<Deal | undefined> {
-    const [deal] = await db.select().from(deals).where(eq(deals.id, id));
+  async getDeal(id: string, organizationId: string): Promise<Deal | undefined> {
+    const [deal] = await db.select().from(deals)
+      .where(and(eq(deals.id, id), eq(deals.organizationId, organizationId)));
     return deal || undefined;
   }
 
@@ -196,17 +203,17 @@ export class DatabaseStorage implements IStorage {
     return deal;
   }
 
-  async updateDeal(id: string, dealUpdate: Partial<Deal>): Promise<Deal | undefined> {
+  async updateDeal(id: string, dealUpdate: Partial<Deal>, organizationId: string): Promise<Deal | undefined> {
     const [deal] = await db
       .update(deals)
       .set({ ...dealUpdate, updatedAt: new Date() })
-      .where(eq(deals.id, id))
+      .where(and(eq(deals.id, id), eq(deals.organizationId, organizationId)))
       .returning();
     return deal || undefined;
   }
 
-  async getDealsByStage(): Promise<Record<string, Deal[]>> {
-    const allDeals = await this.getDeals();
+  async getDealsByStage(organizationId: string): Promise<Record<string, Deal[]>> {
+    const allDeals = await this.getDeals(organizationId);
     const dealsByStage: Record<string, Deal[]> = {};
     
     for (const deal of allDeals) {
@@ -219,21 +226,24 @@ export class DatabaseStorage implements IStorage {
     return dealsByStage;
   }
 
-  async getDealsByContact(contactId: string): Promise<Deal[]> {
+  async getDealsByContact(contactId: string, organizationId: string): Promise<Deal[]> {
     return await db
       .select()
       .from(deals)
-      .where(eq(deals.contactId, contactId))
+      .where(and(eq(deals.contactId, contactId), eq(deals.organizationId, organizationId)))
       .orderBy(desc(deals.createdAt));
   }
 
   // Activities
-  async getActivities(): Promise<Activity[]> {
-    return await db.select().from(activities).orderBy(desc(activities.createdAt));
+  async getActivities(organizationId: string): Promise<Activity[]> {
+    return await db.select().from(activities)
+      .where(eq(activities.organizationId, organizationId))
+      .orderBy(desc(activities.createdAt));
   }
 
-  async getActivity(id: string): Promise<Activity | undefined> {
-    const [activity] = await db.select().from(activities).where(eq(activities.id, id));
+  async getActivity(id: string, organizationId: string): Promise<Activity | undefined> {
+    const [activity] = await db.select().from(activities)
+      .where(and(eq(activities.id, id), eq(activities.organizationId, organizationId)));
     return activity || undefined;
   }
 
@@ -245,21 +255,24 @@ export class DatabaseStorage implements IStorage {
     return activity;
   }
 
-  async getActivitiesByContact(contactId: string): Promise<Activity[]> {
+  async getActivitiesByContact(contactId: string, organizationId: string): Promise<Activity[]> {
     return await db
       .select()
       .from(activities)
-      .where(eq(activities.contactId, contactId))
+      .where(and(eq(activities.contactId, contactId), eq(activities.organizationId, organizationId)))
       .orderBy(desc(activities.createdAt));
   }
 
   // AI Insights
-  async getAiInsights(): Promise<AiInsight[]> {
-    return await db.select().from(aiInsights).orderBy(desc(aiInsights.createdAt));
+  async getAiInsights(organizationId: string): Promise<AiInsight[]> {
+    return await db.select().from(aiInsights)
+      .where(eq(aiInsights.organizationId, organizationId))
+      .orderBy(desc(aiInsights.createdAt));
   }
 
-  async getAiInsight(id: string): Promise<AiInsight | undefined> {
-    const [insight] = await db.select().from(aiInsights).where(eq(aiInsights.id, id));
+  async getAiInsight(id: string, organizationId: string): Promise<AiInsight | undefined> {
+    const [insight] = await db.select().from(aiInsights)
+      .where(and(eq(aiInsights.id, id), eq(aiInsights.organizationId, organizationId)));
     return insight || undefined;
   }
 
@@ -271,24 +284,26 @@ export class DatabaseStorage implements IStorage {
     return insight;
   }
 
-  async markInsightAsRead(id: string): Promise<void> {
+  async markInsightAsRead(id: string, organizationId: string): Promise<void> {
     await db
       .update(aiInsights)
       .set({ isRead: true })
-      .where(eq(aiInsights.id, id));
+      .where(and(eq(aiInsights.id, id), eq(aiInsights.organizationId, organizationId)));
   }
 
-  async getUnreadInsights(): Promise<AiInsight[]> {
+  async getUnreadInsights(organizationId: string): Promise<AiInsight[]> {
     return await db
       .select()
       .from(aiInsights)
-      .where(eq(aiInsights.isRead, false))
+      .where(and(eq(aiInsights.isRead, false), eq(aiInsights.organizationId, organizationId)))
       .orderBy(desc(aiInsights.createdAt));
   }
 
   // Email Templates
-  async getEmailTemplates(): Promise<EmailTemplate[]> {
-    return await db.select().from(emailTemplates).orderBy(desc(emailTemplates.createdAt));
+  async getEmailTemplates(organizationId: string): Promise<EmailTemplate[]> {
+    return await db.select().from(emailTemplates)
+      .where(eq(emailTemplates.organizationId, organizationId))
+      .orderBy(desc(emailTemplates.createdAt));
   }
 
   async createEmailTemplate(insertTemplate: InsertEmailTemplate): Promise<EmailTemplate> {
@@ -299,28 +314,30 @@ export class DatabaseStorage implements IStorage {
     return template;
   }
 
-  async getEmailTemplatesByContact(contactId: string): Promise<EmailTemplate[]> {
+  async getEmailTemplatesByContact(contactId: string, organizationId: string): Promise<EmailTemplate[]> {
     return await db
       .select()
       .from(emailTemplates)
-      .where(eq(emailTemplates.contactId, contactId))
+      .where(and(eq(emailTemplates.contactId, contactId), eq(emailTemplates.organizationId, organizationId)))
       .orderBy(desc(emailTemplates.createdAt));
   }
 
   // Metrics
-  async getCurrentMetrics(): Promise<Metrics | undefined> {
-    const [metric] = await db.select().from(metrics).orderBy(desc(metrics.date)).limit(1);
+  async getCurrentMetrics(organizationId: string): Promise<Metrics | undefined> {
+    const [metric] = await db.select().from(metrics)
+      .where(eq(metrics.organizationId, organizationId))
+      .orderBy(desc(metrics.date)).limit(1);
     return metric || undefined;
   }
 
-  async updateMetrics(metricsUpdate: Partial<Metrics>): Promise<Metrics> {
-    const existingMetrics = await this.getCurrentMetrics();
+  async updateMetrics(metricsUpdate: Partial<Metrics>, organizationId: string): Promise<Metrics> {
+    const existingMetrics = await this.getCurrentMetrics(organizationId);
     
     if (existingMetrics) {
       const [updated] = await db
         .update(metrics)
         .set({ ...metricsUpdate, date: new Date() })
-        .where(eq(metrics.id, existingMetrics.id))
+        .where(and(eq(metrics.id, existingMetrics.id), eq(metrics.organizationId, organizationId)))
         .returning();
       return updated;
     } else {
@@ -334,6 +351,7 @@ export class DatabaseStorage implements IStorage {
           revenue: "0",
           dealsClosed: 0,
           ...metricsUpdate,
+          organizationId,
         })
         .returning();
       return created;
@@ -341,7 +359,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Users
-  async getUsers(): Promise<User[]> {
+  async getUsers(organizationId?: string): Promise<User[]> {
+    if (organizationId) {
+      return await db.select().from(users)
+        .where(eq(users.organizationId, organizationId))
+        .orderBy(desc(users.createdAt));
+    }
     return await db.select().from(users).orderBy(desc(users.createdAt));
   }
 
@@ -384,24 +407,27 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Agent Notifications
-  async getNotifications(userId?: string): Promise<AgentNotification[]> {
+  async getNotifications(organizationId: string, userId?: string): Promise<AgentNotification[]> {
     if (userId) {
       return await db
         .select()
         .from(agentNotifications)
-        .where(eq(agentNotifications.userId, userId))
+        .where(and(eq(agentNotifications.userId, userId), eq(agentNotifications.organizationId, organizationId)))
         .orderBy(desc(agentNotifications.createdAt));
     }
-    return await db.select().from(agentNotifications).orderBy(desc(agentNotifications.createdAt));
+    return await db.select().from(agentNotifications)
+      .where(eq(agentNotifications.organizationId, organizationId))
+      .orderBy(desc(agentNotifications.createdAt));
   }
 
-  async getUnreadNotifications(userId: string): Promise<AgentNotification[]> {
+  async getUnreadNotifications(userId: string, organizationId: string): Promise<AgentNotification[]> {
     return await db
       .select()
       .from(agentNotifications)
       .where(and(
         eq(agentNotifications.userId, userId),
-        eq(agentNotifications.isRead, false)
+        eq(agentNotifications.isRead, false),
+        eq(agentNotifications.organizationId, organizationId)
       ))
       .orderBy(desc(agentNotifications.createdAt));
   }
@@ -414,53 +440,57 @@ export class DatabaseStorage implements IStorage {
     return notification;
   }
 
-  async markNotificationRead(id: string): Promise<void> {
+  async markNotificationRead(id: string, organizationId: string): Promise<void> {
     await db
       .update(agentNotifications)
       .set({ isRead: true })
-      .where(eq(agentNotifications.id, id));
+      .where(and(eq(agentNotifications.id, id), eq(agentNotifications.organizationId, organizationId)));
   }
 
   // Pipeline Health
-  async getPipelineHealth(): Promise<PipelineHealth[]> {
-    return await db.select().from(pipelineHealth).orderBy(desc(pipelineHealth.lastAssessment));
+  async getPipelineHealth(organizationId: string): Promise<PipelineHealth[]> {
+    return await db.select().from(pipelineHealth)
+      .where(eq(pipelineHealth.organizationId, organizationId))
+      .orderBy(desc(pipelineHealth.lastAssessment));
   }
 
-  async getAtRiskDeals(): Promise<PipelineHealth[]> {
+  async getAtRiskDeals(organizationId: string): Promise<PipelineHealth[]> {
     return await db
       .select()
       .from(pipelineHealth)
-      .where(gte(pipelineHealth.riskScore, 70))
+      .where(and(gte(pipelineHealth.riskScore, 70), eq(pipelineHealth.organizationId, organizationId)))
       .orderBy(desc(pipelineHealth.riskScore));
   }
 
-  async getDealHealth(dealId: string): Promise<PipelineHealth | undefined> {
+  async getDealHealth(dealId: string, organizationId: string): Promise<PipelineHealth | undefined> {
     const [health] = await db
       .select()
       .from(pipelineHealth)
-      .where(eq(pipelineHealth.dealId, dealId));
+      .where(and(eq(pipelineHealth.dealId, dealId), eq(pipelineHealth.organizationId, organizationId)));
     return health || undefined;
   }
 
-  async updateDealHealth(dealId: string, updates: Partial<PipelineHealth>): Promise<PipelineHealth | undefined> {
+  async updateDealHealth(dealId: string, updates: Partial<PipelineHealth>, organizationId: string): Promise<PipelineHealth | undefined> {
     const [health] = await db
       .update(pipelineHealth)
       .set({ ...updates, lastAssessment: new Date() })
-      .where(eq(pipelineHealth.dealId, dealId))
+      .where(and(eq(pipelineHealth.dealId, dealId), eq(pipelineHealth.organizationId, organizationId)))
       .returning();
     return health || undefined;
   }
 
   // Data Hygiene
-  async getDataHygieneIssues(): Promise<DataHygiene[]> {
-    return await db.select().from(dataHygiene).orderBy(desc(dataHygiene.createdAt));
+  async getDataHygieneIssues(organizationId: string): Promise<DataHygiene[]> {
+    return await db.select().from(dataHygiene)
+      .where(eq(dataHygiene.organizationId, organizationId))
+      .orderBy(desc(dataHygiene.createdAt));
   }
 
-  async getUnresolvedIssues(): Promise<DataHygiene[]> {
+  async getUnresolvedIssues(organizationId: string): Promise<DataHygiene[]> {
     return await db
       .select()
       .from(dataHygiene)
-      .where(eq(dataHygiene.isResolved, false))
+      .where(and(eq(dataHygiene.isResolved, false), eq(dataHygiene.organizationId, organizationId)))
       .orderBy(desc(dataHygiene.createdAt));
   }
 
@@ -472,7 +502,7 @@ export class DatabaseStorage implements IStorage {
     return issue;
   }
 
-  async resolveHygieneIssue(id: string, resolvedBy: string): Promise<void> {
+  async resolveHygieneIssue(id: string, resolvedBy: string, organizationId: string): Promise<void> {
     await db
       .update(dataHygiene)
       .set({ 
@@ -480,19 +510,21 @@ export class DatabaseStorage implements IStorage {
         resolvedAt: new Date(),
         resolvedBy 
       })
-      .where(eq(dataHygiene.id, id));
+      .where(and(eq(dataHygiene.id, id), eq(dataHygiene.organizationId, organizationId)));
   }
 
   // Post-Call Actions
-  async getPostCallActions(): Promise<PostCallAction[]> {
-    return await db.select().from(postCallActions).orderBy(desc(postCallActions.createdAt));
+  async getPostCallActions(organizationId: string): Promise<PostCallAction[]> {
+    return await db.select().from(postCallActions)
+      .where(eq(postCallActions.organizationId, organizationId))
+      .orderBy(desc(postCallActions.createdAt));
   }
 
-  async getActionsByContact(contactId: string): Promise<PostCallAction[]> {
+  async getActionsByContact(contactId: string, organizationId: string): Promise<PostCallAction[]> {
     return await db
       .select()
       .from(postCallActions)
-      .where(eq(postCallActions.contactId, contactId))
+      .where(and(eq(postCallActions.contactId, contactId), eq(postCallActions.organizationId, organizationId)))
       .orderBy(desc(postCallActions.createdAt));
   }
 
@@ -504,34 +536,42 @@ export class DatabaseStorage implements IStorage {
     return action;
   }
 
-  async completeAction(id: string): Promise<void> {
+  async completeAction(id: string, organizationId: string): Promise<void> {
     await db
       .update(postCallActions)
       .set({ 
         isCompleted: true, 
         completedAt: new Date() 
       })
-      .where(eq(postCallActions.id, id));
+      .where(and(eq(postCallActions.id, id), eq(postCallActions.organizationId, organizationId)));
   }
 
   // Knowledge Base
-  async getKnowledgeBase(): Promise<KnowledgeBase[]> {
-    return await db.select().from(knowledgeBase).orderBy(desc(knowledgeBase.createdAt));
+  async getKnowledgeBase(organizationId: string): Promise<KnowledgeBase[]> {
+    return await db.select().from(knowledgeBase)
+      .where(eq(knowledgeBase.organizationId, organizationId))
+      .orderBy(desc(knowledgeBase.createdAt));
   }
 
-  async searchKnowledge(query: string, category?: string): Promise<KnowledgeBase[]> {
+  async searchKnowledge(query: string, organizationId: string, category?: string): Promise<KnowledgeBase[]> {
     let whereCondition;
     
     if (query && query.trim()) {
       // If there's a query, search in title, content, and tags
-      whereCondition = or(
-        sql`${knowledgeBase.title} ILIKE ${'%' + query + '%'}`,
-        sql`${knowledgeBase.content} ILIKE ${'%' + query + '%'}`,
-        sql`${knowledgeBase.tags} ILIKE ${'%' + query + '%'}`
+      whereCondition = and(
+        or(
+          sql`${knowledgeBase.title} ILIKE ${'%' + query + '%'}`,
+          sql`${knowledgeBase.content} ILIKE ${'%' + query + '%'}`,
+          sql`${knowledgeBase.tags} ILIKE ${'%' + query + '%'}`
+        ),
+        eq(knowledgeBase.organizationId, organizationId)
       );
     } else {
       // If no query, get all active entries
-      whereCondition = eq(knowledgeBase.isActive, true);
+      whereCondition = and(
+        eq(knowledgeBase.isActive, true),
+        eq(knowledgeBase.organizationId, organizationId)
+      );
     }
 
     if (category) {
@@ -557,16 +597,16 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Daily Briefings
-  async getLatestBriefings(userId: string, limit: number = 7): Promise<DailyBriefing[]> {
+  async getLatestBriefings(userId: string, organizationId: string, limit: number = 7): Promise<DailyBriefing[]> {
     return await db
       .select()
       .from(dailyBriefings)
-      .where(eq(dailyBriefings.userId, userId))
+      .where(and(eq(dailyBriefings.userId, userId), eq(dailyBriefings.organizationId, organizationId)))
       .orderBy(desc(dailyBriefings.date))
       .limit(limit);
   }
 
-  async getDailyBriefing(userId: string, date: Date): Promise<DailyBriefing | undefined> {
+  async getDailyBriefing(userId: string, organizationId: string, date: Date): Promise<DailyBriefing | undefined> {
     const startOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     const endOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
     
@@ -575,6 +615,7 @@ export class DatabaseStorage implements IStorage {
       .from(dailyBriefings)
       .where(and(
         eq(dailyBriefings.userId, userId),
+        eq(dailyBriefings.organizationId, organizationId),
         gte(dailyBriefings.date, startOfDay),
         lte(dailyBriefings.date, endOfDay)
       ));

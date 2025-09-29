@@ -282,27 +282,18 @@ export const insertOrganizationSchema = createInsertSchema(organizations).pick({
   plan: true,
 });
 
-export const insertContactSchema = createInsertSchema(contacts).pick({
+export const insertContactSchema = createInsertSchema(contacts).omit({
+  id: true,
   organizationId: true,
-  name: true,
-  email: true,
-  company: true,
-  phone: true,
-  source: true,
-  assignedUserId: true,
-  behavioralData: true,
+  createdAt: true,
+  updatedAt: true,
 });
 
-export const insertDealSchema = createInsertSchema(deals).pick({
+export const insertDealSchema = createInsertSchema(deals).omit({
+  id: true,
   organizationId: true,
-  contactId: true,
-  title: true,
-  value: true,
-  stage: true,
-  probability: true,
-  expectedCloseDate: true,
-  notes: true,
-  assignedUserId: true,
+  createdAt: true,
+  updatedAt: true,
 }).extend({
   value: z.union([z.string(), z.number()]).transform(val => String(val)), // Accept number or string, convert to string
   probability: z.union([z.number(), z.string()]).transform(val => Number(val)), // Accept number or string, convert to number
@@ -313,34 +304,24 @@ export const insertDealSchema = createInsertSchema(deals).pick({
   }), // Accept Date, ISO string, or undefined
 });
 
-export const insertActivitySchema = createInsertSchema(activities).pick({
+export const insertActivitySchema = createInsertSchema(activities).omit({
+  id: true,
   organizationId: true,
-  contactId: true,
-  dealId: true,
-  userId: true,
-  type: true,
-  subject: true,
-  content: true,
-  scheduledAt: true,
+  createdAt: true,
 });
 
-export const insertAiInsightSchema = createInsertSchema(aiInsights).pick({
+export const insertAiInsightSchema = createInsertSchema(aiInsights).omit({
+  id: true,
   organizationId: true,
-  contactId: true,
-  dealId: true,
-  type: true,
-  title: true,
-  description: true,
-  priority: true,
-  metadata: true,
+  createdAt: true,
+  isRead: true,
 });
 
-export const insertEmailTemplateSchema = createInsertSchema(emailTemplates).pick({
+export const insertEmailTemplateSchema = createInsertSchema(emailTemplates).omit({
+  id: true,
   organizationId: true,
-  contactId: true,
-  subject: true,
-  content: true,
-  type: true,
+  createdAt: true,
+  generatedBy: true,
 });
 
 // Authentication schema - Required for Replit Auth
@@ -357,94 +338,65 @@ export const upsertUserSchema = createInsertSchema(users).pick({
   invitedBy: true,
 });
 
-export const insertAgentNotificationSchema = createInsertSchema(agentNotifications).pick({
+export const insertAgentNotificationSchema = createInsertSchema(agentNotifications).omit({
+  id: true,
   organizationId: true,
-  userId: true,
-  type: true,
-  title: true,
-  message: true,
-  priority: true,
-  actionRequired: true,
-  metadata: true,
-  deliveryMethod: true,
-  scheduledFor: true,
+  createdAt: true,
+  isRead: true,
 });
 
-export const insertPipelineHealthSchema = createInsertSchema(pipelineHealth).pick({
-  dealId: true,
-  healthStatus: true,
-  riskScore: true,
-  riskFactors: true,
-  stagnationDays: true,
-  lastContactDate: true,
-  expectedProgressDate: true,
-  aiRecommendation: true,
+export const insertPipelineHealthSchema = createInsertSchema(pipelineHealth).omit({
+  id: true,
+  organizationId: true,
+  lastAssessment: true,
 });
 
-export const insertDataHygieneSchema = createInsertSchema(dataHygiene).pick({
-  recordType: true,
-  recordId: true,
-  issueType: true,
-  severity: true,
-  description: true,
-  autoFixable: true,
+export const insertDataHygieneSchema = createInsertSchema(dataHygiene).omit({
+  id: true,
+  organizationId: true,
+  createdAt: true,
+  isResolved: true,
+  resolvedAt: true,
+  resolvedBy: true,
 });
 
-export const insertPostCallActionSchema = createInsertSchema(postCallActions).pick({
-  activityId: true,
-  contactId: true,
-  dealId: true,
-  actionType: true,
-  suggestion: true,
-  priority: true,
-  dueDate: true,
+export const insertPostCallActionSchema = createInsertSchema(postCallActions).omit({
+  id: true,
+  organizationId: true,
+  createdAt: true,
+  isCompleted: true,
+  completedAt: true,
 });
 
-export const insertKnowledgeBaseSchema = createInsertSchema(knowledgeBase).pick({
-  title: true,
-  content: true,
-  category: true,
-  tags: true,
-  embedding: true,
-  createdBy: true,
-});
-
-export const insertDailyBriefingSchema = createInsertSchema(dailyBriefings).pick({
-  userId: true,
-  date: true,
-  topDeals: true,
-  atRiskDeals: true,
-  suggestions: true,
-  kpis: true,
-});
-
-export const insertAutomationRuleSchema = createInsertSchema(automationRules).pick({
-  name: true,
-  type: true,
+export const insertKnowledgeBaseSchema = createInsertSchema(knowledgeBase).omit({
+  id: true,
+  organizationId: true,
+  createdAt: true,
   isActive: true,
-  schedule: true,
-  recipients: true,
-  conditions: true,
-  settings: true,
-  createdBy: true,
 });
 
-export const insertAutomationLogSchema = createInsertSchema(automationLogs).pick({
-  ruleId: true,
-  status: true,
-  message: true,
-  recipientCount: true,
-  errorDetails: true,
+export const insertDailyBriefingSchema = createInsertSchema(dailyBriefings).omit({
+  id: true,
+  organizationId: true,
 });
 
-export const insertPipelineUploadSchema = createInsertSchema(pipelineUploads).pick({
-  filename: true,
-  originalName: true,
-  rowCount: true,
-  status: true,
-  uploadedBy: true,
-  errorMessage: true,
-  mappings: true,
+export const insertAutomationRuleSchema = createInsertSchema(automationRules).omit({
+  id: true,
+  organizationId: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertAutomationLogSchema = createInsertSchema(automationLogs).omit({
+  id: true,
+  executedAt: true,
+});
+
+export const insertPipelineUploadSchema = createInsertSchema(pipelineUploads).omit({
+  id: true,
+  organizationId: true,
+  uploadedAt: true,
+  processedAt: true,
 });
 
 // Types
