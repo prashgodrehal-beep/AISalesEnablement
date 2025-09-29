@@ -162,10 +162,7 @@ export class DatabaseStorage implements IStorage {
   async createContact(insertContact: InsertContact): Promise<Contact> {
     const [contact] = await db
       .insert(contacts)
-      .values({
-        ...insertContact,
-        behavioralData: insertContact.behavioralData || null,
-      })
+      .values(insertContact)
       .returning();
     return contact;
   }
@@ -398,8 +395,8 @@ export class DatabaseStorage implements IStorage {
         contactId: emailTemplates.contactId,
         subject: emailTemplates.subject,
         content: emailTemplates.content,
-        purpose: emailTemplates.purpose,
-        context: emailTemplates.context,
+        type: emailTemplates.type,
+        generatedBy: emailTemplates.generatedBy,
         createdAt: emailTemplates.createdAt,
       })
       .from(emailTemplates)
