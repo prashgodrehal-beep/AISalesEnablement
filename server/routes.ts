@@ -58,6 +58,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const validatedData = insertContactSchema.parse(req.body);
       const contact = await storage.createContact(validatedData);
+      
+      // Automatically generate AI insights for new contact
+      try {
+        const insight = await openaiService.analyzeContactBehavior(contact, contact.behavioralData || {});
+        await storage.createAiInsight({
+          contactId: contact.id,
+          dealId: null,
+          type: insight.type,
+          title: insight.title,
+          description: insight.description,
+          priority: insight.priority,
+          metadata: insight.metadata
+        });
+        console.log(`[AI INSIGHTS] Generated insight for new contact: ${contact.name}`);
+      } catch (insightError) {
+        console.warn(`[AI INSIGHTS] Failed to generate insight for contact ${contact.id}:`, insightError);
+        // Don't fail the contact creation if insight generation fails
+      }
+      
       res.status(201).json(contact);
     } catch (error) {
       res.status(400).json({ message: "Invalid contact data", error: error instanceof Error ? error.message : String(error) });
@@ -134,6 +153,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const validatedData = insertDealSchema.parse(req.body);
       const deal = await storage.createDeal(validatedData);
+      
+      // Automatically generate AI insights for new deal
+      try {
+        const contact = await storage.getContact(deal.contactId);
+        if (contact) {
+          const insight = await openaiService.generateDealInsights(deal, contact);
+          
+          // Determine priority based on deal probability (handle null values)
+          const probability = deal.probability || 0;
+          const priority = probability > 75 ? 'high' : probability > 50 ? 'medium' : 'low';
+          
+          await storage.createAiInsight({
+            contactId: contact.id,
+            dealId: deal.id,
+            type: 'opportunity',
+            title: `New Deal: ${deal.title}`,
+            description: `${insight.description} Deal value: $${deal.value} in ${deal.stage} stage.`,
+            priority: priority,
+            metadata: { 
+              ...insight.metadata,
+              dealValue: deal.value,
+              dealStage: deal.stage,
+              dealProbability: probability
+            }
+          });
+          console.log(`[AI INSIGHTS] Generated insight for new deal: ${deal.title}`);
+        }
+      } catch (insightError) {
+        console.warn(`[AI INSIGHTS] Failed to generate insight for deal ${deal.id}:`, insightError);
+        // Don't fail the deal creation if insight generation fails
+      }
+      
       res.status(201).json(deal);
     } catch (error) {
       res.status(400).json({ message: "Invalid deal data", error: error instanceof Error ? error.message : String(error) });
