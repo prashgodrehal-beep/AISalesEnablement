@@ -57,12 +57,33 @@ function updateUserSession(
 async function upsertUser(
   claims: any,
 ) {
+  // Check if user already exists
+  const existingUser = await storage.getUser(claims["sub"]);
+  
+  let organizationId: string;
+  
+  if (!existingUser) {
+    // New user - create a personal organization for them
+    const orgName = `${claims["first_name"] || claims["email"]} Organization`;
+    const newOrg = await storage.createOrganization({
+      name: orgName,
+      plan: "free",
+    });
+    organizationId = newOrg.id;
+  } else {
+    // Existing user - keep their current organization
+    organizationId = existingUser.organizationId || "";
+  }
+
   await storage.upsertUser({
     id: claims["sub"],
     email: claims["email"],
     firstName: claims["first_name"],
     lastName: claims["last_name"],
     profileImageUrl: claims["profile_image_url"],
+    organizationId: organizationId,
+    role: existingUser ? existingUser.role : "admin", // New users are admin of their personal org
+    isActive: true,
   });
 }
 

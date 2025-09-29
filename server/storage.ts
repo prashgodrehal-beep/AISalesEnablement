@@ -14,6 +14,8 @@ import {
   type Metrics,
   type User,
   type UpsertUser,
+  type Organization,
+  type InsertOrganization,
   type AgentNotification,
   type InsertAgentNotification,
   type PipelineHealth,
@@ -39,6 +41,7 @@ import {
   metrics,
   emailTemplates,
   users,
+  organizations,
   agentNotifications,
   pipelineHealth,
   dataHygiene,
@@ -91,11 +94,16 @@ export interface IStorage {
   
   // AGENTIC CRM FEATURES
   
+  // Organizations
+  getOrganization(id: string): Promise<Organization | undefined>;
+  createOrganization(organization: InsertOrganization): Promise<Organization>;
+  updateOrganization(id: string, organization: Partial<Organization>): Promise<Organization | undefined>;
+  
   // Users - Required for Replit Auth
   getUsers(organizationId?: string): Promise<User[]>;
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
-  createUser(user: InsertUser): Promise<User>;
+  createUser(user: UpsertUser): Promise<User>;
   updateUser(id: string, user: Partial<User>): Promise<User | undefined>;
   
   // Agent Notifications
@@ -389,7 +397,7 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
+  async createUser(insertUser: UpsertUser): Promise<User> {
     const [user] = await db
       .insert(users)
       .values(insertUser)
@@ -404,6 +412,29 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, id))
       .returning();
     return user || undefined;
+  }
+
+  // Organizations
+  async getOrganization(id: string): Promise<Organization | undefined> {
+    const [org] = await db.select().from(organizations).where(eq(organizations.id, id));
+    return org || undefined;
+  }
+
+  async createOrganization(insertOrganization: InsertOrganization): Promise<Organization> {
+    const [org] = await db
+      .insert(organizations)
+      .values(insertOrganization)
+      .returning();
+    return org;
+  }
+
+  async updateOrganization(id: string, orgUpdate: Partial<Organization>): Promise<Organization | undefined> {
+    const [org] = await db
+      .update(organizations)
+      .set({ ...orgUpdate, updatedAt: new Date() })
+      .where(eq(organizations.id, id))
+      .returning();
+    return org || undefined;
   }
 
   // Agent Notifications
