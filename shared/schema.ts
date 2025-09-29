@@ -1,12 +1,38 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, decimal, timestamp, boolean, json } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, decimal, timestamp, boolean, json, index, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const contacts = pgTable("contacts", {
+// Authentication Tables - Required for Replit Auth
+
+// Session storage table.
+// (IMPORTANT) This table is mandatory for Replit Auth, don't drop it.
+export const sessions = pgTable(
+  "sessions",
+  {
+    sid: varchar("sid").primaryKey(),
+    sess: jsonb("sess").notNull(),
+    expire: timestamp("expire").notNull(),
+  },
+  (table) => [index("IDX_session_expire").on(table.expire)],
+);
+
+// Organizations table for multi-tenancy
+export const organizations = pgTable("organizations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
-  email: text("email").notNull().unique(),
+  domain: text("domain").unique(), // Optional company domain
+  settings: json("settings"), // organization settings
+  plan: text("plan").default("free"), // free, pro, enterprise
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const contacts = pgTable("contacts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
+  name: text("name").notNull(),
+  email: text("email").notNull(),
   company: text("company"),
   phone: text("phone"),
   score: integer("score").default(0),
@@ -15,12 +41,14 @@ export const contacts = pgTable("contacts", {
   source: text("source"), // website, referral, cold_outreach, etc.
   lastInteraction: timestamp("last_interaction"),
   behavioralData: json("behavioral_data"), // email opens, website visits, downloads
+  assignedUserId: varchar("assigned_user_id"), // Assigned sales rep
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 export const deals = pgTable("deals", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   contactId: varchar("contact_id").notNull(),
   title: text("title").notNull(),
   value: decimal("value", { precision: 10, scale: 2 }).notNull(),
@@ -29,14 +57,17 @@ export const deals = pgTable("deals", {
   expectedCloseDate: timestamp("expected_close_date"),
   actualCloseDate: timestamp("actual_close_date"),
   notes: text("notes"),
+  assignedUserId: varchar("assigned_user_id"), // Assigned sales rep
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 export const activities = pgTable("activities", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   contactId: varchar("contact_id").notNull(),
   dealId: varchar("deal_id"),
+  userId: varchar("user_id"), // User who created the activity
   type: text("type").notNull(), // email, call, meeting, note
   subject: text("subject"),
   content: text("content"),
@@ -47,6 +78,7 @@ export const activities = pgTable("activities", {
 
 export const aiInsights = pgTable("ai_insights", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   contactId: varchar("contact_id"),
   dealId: varchar("deal_id"),
   type: text("type").notNull(), // opportunity, follow_up, email_template, meeting_summary
@@ -61,6 +93,7 @@ export const aiInsights = pgTable("ai_insights", {
 
 export const emailTemplates = pgTable("email_templates", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   contactId: varchar("contact_id").notNull(),
   subject: text("subject").notNull(),
   content: text("content").notNull(),
@@ -71,6 +104,7 @@ export const emailTemplates = pgTable("email_templates", {
 
 export const metrics = pgTable("metrics", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   date: timestamp("date").defaultNow(),
   crmHealthScore: integer("crm_health_score").default(0),
   activeLeads: integer("active_leads").default(0),
@@ -83,14 +117,19 @@ export const metrics = pgTable("metrics", {
 
 // AGENTIC CRM FEATURES
 
-// Users table for sales team management
+// User storage table.
+// (IMPORTANT) This table is mandatory for Replit Auth, don't drop it.
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  name: text("name").notNull(),
-  email: text("email").notNull().unique(),
+  email: varchar("email").unique(),
+  firstName: varchar("first_name"),
+  lastName: varchar("last_name"),
+  profileImageUrl: varchar("profile_image_url"),
+  organizationId: varchar("organization_id"), // Multi-tenant support  
   role: text("role").default("sales_rep"), // sales_rep, sales_manager, admin
   preferences: json("preferences"), // notification preferences, dashboard config
-  lastLogin: timestamp("last_login"),
+  isActive: boolean("is_active").default(true),
+  invitedBy: varchar("invited_by"), // Who invited this user
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -98,6 +137,7 @@ export const users = pgTable("users", {
 // Agent notifications/briefings
 export const agentNotifications = pgTable("agent_notifications", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   userId: varchar("user_id").notNull(),
   type: text("type").notNull(), // daily_briefing, deal_alert, follow_up_reminder, hygiene_alert
   title: text("title").notNull(),
@@ -114,6 +154,7 @@ export const agentNotifications = pgTable("agent_notifications", {
 // Pipeline health tracking
 export const pipelineHealth = pgTable("pipeline_health", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   dealId: varchar("deal_id").notNull().unique(),
   healthStatus: text("health_status").notNull(), // healthy, at_risk, critical
   riskScore: integer("risk_score").default(0), // 0-100
@@ -129,6 +170,7 @@ export const pipelineHealth = pgTable("pipeline_health", {
 // CRM Data hygiene tracking
 export const dataHygiene = pgTable("data_hygiene", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   recordType: text("record_type").notNull(), // contact, deal, activity
   recordId: varchar("record_id").notNull(),
   issueType: text("issue_type").notNull(), // missing_email, missing_phone, duplicate, stale_data
@@ -144,6 +186,7 @@ export const dataHygiene = pgTable("data_hygiene", {
 // Post-call action suggestions
 export const postCallActions = pgTable("post_call_actions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   activityId: varchar("activity_id").notNull(), // linked to call activity
   contactId: varchar("contact_id").notNull(),
   dealId: varchar("deal_id"),
@@ -160,6 +203,7 @@ export const postCallActions = pgTable("post_call_actions", {
 // Company knowledge base for AI training
 export const knowledgeBase = pgTable("knowledge_base", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   title: text("title").notNull(),
   content: text("content").notNull(),
   category: text("category").notNull(), // product_info, case_studies, objections, email_templates, competitor_analysis
@@ -175,6 +219,7 @@ export const knowledgeBase = pgTable("knowledge_base", {
 // Daily briefing summaries
 export const dailyBriefings = pgTable("daily_briefings", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   userId: varchar("user_id").notNull(),
   date: timestamp("date").notNull(),
   topDeals: json("top_deals"), // top 3 deals to follow up
@@ -187,6 +232,7 @@ export const dailyBriefings = pgTable("daily_briefings", {
 // AI Automation Rules
 export const automationRules = pgTable("automation_rules", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   name: text("name").notNull(),
   type: text("type").notNull(), // daily_report, weekly_analytics, inactivity_nudge, custom
   isActive: boolean("is_active").default(true),
@@ -204,6 +250,7 @@ export const automationRules = pgTable("automation_rules", {
 // Automation Logs
 export const automationLogs = pgTable("automation_logs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   ruleId: varchar("rule_id").notNull(),
   status: text("status").notNull(), // success, error, skipped
   message: text("message"),
@@ -215,6 +262,7 @@ export const automationLogs = pgTable("automation_logs", {
 // Pipeline Uploads
 export const pipelineUploads = pgTable("pipeline_uploads", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
   filename: text("filename").notNull(),
   originalName: text("original_name").notNull(),
   rowCount: integer("row_count").default(0),
@@ -227,16 +275,26 @@ export const pipelineUploads = pgTable("pipeline_uploads", {
 });
 
 // Insert schemas
+export const insertOrganizationSchema = createInsertSchema(organizations).pick({
+  name: true,
+  domain: true,
+  settings: true,
+  plan: true,
+});
+
 export const insertContactSchema = createInsertSchema(contacts).pick({
+  organizationId: true,
   name: true,
   email: true,
   company: true,
   phone: true,
   source: true,
+  assignedUserId: true,
   behavioralData: true,
 });
 
 export const insertDealSchema = createInsertSchema(deals).pick({
+  organizationId: true,
   contactId: true,
   title: true,
   value: true,
@@ -244,6 +302,7 @@ export const insertDealSchema = createInsertSchema(deals).pick({
   probability: true,
   expectedCloseDate: true,
   notes: true,
+  assignedUserId: true,
 }).extend({
   value: z.union([z.string(), z.number()]).transform(val => String(val)), // Accept number or string, convert to string
   probability: z.union([z.number(), z.string()]).transform(val => Number(val)), // Accept number or string, convert to number
@@ -255,8 +314,10 @@ export const insertDealSchema = createInsertSchema(deals).pick({
 });
 
 export const insertActivitySchema = createInsertSchema(activities).pick({
+  organizationId: true,
   contactId: true,
   dealId: true,
+  userId: true,
   type: true,
   subject: true,
   content: true,
@@ -264,6 +325,7 @@ export const insertActivitySchema = createInsertSchema(activities).pick({
 });
 
 export const insertAiInsightSchema = createInsertSchema(aiInsights).pick({
+  organizationId: true,
   contactId: true,
   dealId: true,
   type: true,
@@ -274,21 +336,29 @@ export const insertAiInsightSchema = createInsertSchema(aiInsights).pick({
 });
 
 export const insertEmailTemplateSchema = createInsertSchema(emailTemplates).pick({
+  organizationId: true,
   contactId: true,
   subject: true,
   content: true,
   type: true,
 });
 
-// Agentic feature insert schemas
-export const insertUserSchema = createInsertSchema(users).pick({
-  name: true,
+// Authentication schema - Required for Replit Auth
+export const upsertUserSchema = createInsertSchema(users).pick({
+  id: true,
   email: true,
+  firstName: true,
+  lastName: true,
+  profileImageUrl: true,
+  organizationId: true,
   role: true,
   preferences: true,
+  isActive: true,
+  invitedBy: true,
 });
 
 export const insertAgentNotificationSchema = createInsertSchema(agentNotifications).pick({
+  organizationId: true,
   userId: true,
   type: true,
   title: true,
@@ -378,6 +448,8 @@ export const insertPipelineUploadSchema = createInsertSchema(pipelineUploads).pi
 });
 
 // Types
+export type Organization = typeof organizations.$inferSelect;
+export type InsertOrganization = z.infer<typeof insertOrganizationSchema>;
 export type Contact = typeof contacts.$inferSelect;
 export type InsertContact = z.infer<typeof insertContactSchema>;
 export type Deal = typeof deals.$inferSelect;
@@ -390,9 +462,11 @@ export type EmailTemplate = typeof emailTemplates.$inferSelect;
 export type InsertEmailTemplate = z.infer<typeof insertEmailTemplateSchema>;
 export type Metrics = typeof metrics.$inferSelect;
 
-// Agentic feature types
+// Authentication types - Required for Replit Auth
+export type UpsertUser = z.infer<typeof upsertUserSchema>;
 export type User = typeof users.$inferSelect;
-export type InsertUser = z.infer<typeof insertUserSchema>;
+
+// Agentic feature types
 export type AgentNotification = typeof agentNotifications.$inferSelect;
 export type InsertAgentNotification = z.infer<typeof insertAgentNotificationSchema>;
 export type PipelineHealth = typeof pipelineHealth.$inferSelect;
