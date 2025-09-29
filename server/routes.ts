@@ -5,6 +5,7 @@ import { openaiService } from "./services/openai";
 import { automationService } from "./services/automation";
 import { schedulerService } from "./services/scheduler";
 import { excelService } from "./services/excel";
+import { setupAuth, isAuthenticated } from "./replitAuth";
 import { insertAutomationRuleSchema, insertPipelineUploadSchema } from "@shared/schema";
 import multer from "multer";
 import path from "path";
@@ -12,7 +13,7 @@ import {
   insertContactSchema, 
   insertDealSchema, 
   insertActivitySchema,
-  insertUserSchema,
+  upsertUserSchema,
   insertAgentNotificationSchema,
   insertPipelineHealthSchema,
   insertDataHygieneSchema,
@@ -22,8 +23,23 @@ import {
 } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Contacts endpoints
-  app.get("/api/contacts", async (req, res) => {
+  // Auth middleware
+  await setupAuth(app);
+
+  // Auth routes
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
+  // Contacts endpoints - Protected
+  app.get("/api/contacts", isAuthenticated, async (req, res) => {
     try {
       const contacts = await storage.getContacts();
       res.json(contacts);
@@ -32,7 +48,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/contacts/top-scored", async (req, res) => {
+  app.get("/api/contacts/top-scored", isAuthenticated, async (req, res) => {
     try {
       const limit = parseInt(req.query.limit as string) || 10;
       const contacts = await storage.getTopScoredContacts(limit);
@@ -42,7 +58,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/contacts/:id", async (req, res) => {
+  app.get("/api/contacts/:id", isAuthenticated, async (req, res) => {
     try {
       const contact = await storage.getContact(req.params.id);
       if (!contact) {
@@ -54,7 +70,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/contacts", async (req, res) => {
+  app.post("/api/contacts", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertContactSchema.parse(req.body);
       const contact = await storage.createContact(validatedData);
@@ -83,7 +99,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/contacts/:id", async (req, res) => {
+  app.put("/api/contacts/:id", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertContactSchema.partial().parse(req.body);
       const contact = await storage.updateContact(req.params.id, validatedData);
@@ -96,7 +112,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/contacts/:id", async (req, res) => {
+  app.delete("/api/contacts/:id", isAuthenticated, async (req, res) => {
     try {
       await storage.deleteContact(req.params.id);
       res.status(204).send();
@@ -106,7 +122,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Deals endpoints
-  app.get("/api/deals", async (req, res) => {
+  app.get("/api/deals", isAuthenticated, async (req, res) => {
     try {
       const deals = await storage.getDeals();
       res.json(deals);
@@ -115,7 +131,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/deals/by-stage", async (req, res) => {
+  app.get("/api/deals/by-stage", isAuthenticated, async (req, res) => {
     try {
       const dealsByStage = await storage.getDealsByStage();
       
@@ -149,7 +165,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/deals", async (req, res) => {
+  app.post("/api/deals", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertDealSchema.parse(req.body);
       const deal = await storage.createDeal(validatedData);
@@ -191,7 +207,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/deals/:id", async (req, res) => {
+  app.put("/api/deals/:id", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertDealSchema.partial().parse(req.body);
       const deal = await storage.updateDeal(req.params.id, validatedData);
@@ -205,7 +221,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Activities endpoints
-  app.get("/api/activities", async (req, res) => {
+  app.get("/api/activities", isAuthenticated, async (req, res) => {
     try {
       const activities = await storage.getActivities();
       res.json(activities);
@@ -214,7 +230,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/activities", async (req, res) => {
+  app.post("/api/activities", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertActivitySchema.parse(req.body);
       const activity = await storage.createActivity(validatedData);
@@ -225,7 +241,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // AI Insights endpoints
-  app.get("/api/ai-insights", async (req, res) => {
+  app.get("/api/ai-insights", isAuthenticated, async (req, res) => {
     try {
       const insights = await storage.getAiInsights();
       res.json(insights);
@@ -234,7 +250,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/ai-insights/unread", async (req, res) => {
+  app.get("/api/ai-insights/unread", isAuthenticated, async (req, res) => {
     try {
       const insights = await storage.getUnreadInsights();
       res.json(insights);
@@ -243,7 +259,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/ai-insights/generate/:contactId", async (req, res) => {
+  app.post("/api/ai-insights/generate/:contactId", isAuthenticated, async (req, res) => {
     try {
       const contact = await storage.getContact(req.params.contactId);
       if (!contact) {
@@ -267,7 +283,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/ai-insights/:id/read", async (req, res) => {
+  app.put("/api/ai-insights/:id/read", isAuthenticated, async (req, res) => {
     try {
       await storage.markInsightAsRead(req.params.id);
       res.json({ success: true });
@@ -277,7 +293,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Email Templates endpoints
-  app.get("/api/email-templates", async (req, res) => {
+  app.get("/api/email-templates", isAuthenticated, async (req, res) => {
     try {
       const templates = await storage.getEmailTemplates();
       res.json(templates);
@@ -286,7 +302,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/email-templates/generate/:contactId", async (req, res) => {
+  app.post("/api/email-templates/generate/:contactId", isAuthenticated, async (req, res) => {
     try {
       const { purpose, context } = req.body;
       const contact = await storage.getContact(req.params.contactId);
@@ -310,7 +326,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Lead Scoring endpoints
-  app.post("/api/lead-scoring/:contactId", async (req, res) => {
+  app.post("/api/lead-scoring/:contactId", isAuthenticated, async (req, res) => {
     try {
       const contact = await storage.getContact(req.params.contactId);
       if (!contact) {
@@ -335,7 +351,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Metrics endpoints
-  app.get("/api/metrics", async (req, res) => {
+  app.get("/api/metrics", isAuthenticated, async (req, res) => {
     try {
       const metrics = await storage.getCurrentMetrics();
       if (!metrics) {
@@ -347,7 +363,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/metrics/refresh", async (req, res) => {
+  app.post("/api/metrics/refresh", isAuthenticated, async (req, res) => {
     try {
       // Calculate real-time metrics
       const contacts = await storage.getContacts();
@@ -391,7 +407,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // AI-powered bulk actions
-  app.post("/api/ai/analyze-pipeline", async (req, res) => {
+  app.post("/api/ai/analyze-pipeline", isAuthenticated, async (req, res) => {
     try {
       const deals = await storage.getDeals();
       const notifications = [];
@@ -419,7 +435,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/ai/generate-daily-actions", async (req, res) => {
+  app.post("/api/ai/generate-daily-actions", isAuthenticated, async (req, res) => {
     try {
       const { userId } = req.body;
       const contacts = await storage.getContacts();
@@ -453,7 +469,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Data hygiene analysis endpoint
-  app.post("/api/data-hygiene/analyze", async (req, res) => {
+  app.post("/api/data-hygiene/analyze", isAuthenticated, async (req, res) => {
     try {
       const contacts = await storage.getContacts();
       const deals = await storage.getDeals();
@@ -523,7 +539,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Knowledge Base Management for AI Training
-  app.post("/api/knowledge-base/seed-training-data", async (req, res) => {
+  app.post("/api/knowledge-base/seed-training-data", isAuthenticated, async (req, res) => {
     try {
       const trainingData = [
         // Product Information
@@ -606,7 +622,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // AI Coaching endpoint that uses knowledge base
-  app.post("/api/ai-coaching/:contactId", async (req, res) => {
+  app.post("/api/ai-coaching/:contactId", isAuthenticated, async (req, res) => {
     try {
       const { context, scenario } = req.body;
       const contact = await storage.getContact(req.params.contactId);
@@ -638,7 +654,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Knowledge base management endpoints
-  app.post("/api/knowledge-base/prompts", async (req, res) => {
+  app.post("/api/knowledge-base/prompts", isAuthenticated, async (req, res) => {
     try {
       const { title, content, category, tags, scenario } = req.body;
       
@@ -656,7 +672,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get knowledge by category for training review
-  app.get("/api/knowledge-base/category/:category", async (req, res) => {
+  app.get("/api/knowledge-base/category/:category", isAuthenticated, async (req, res) => {
     try {
       const knowledge = await storage.searchKnowledge('', req.params.category);
       res.json(knowledge);
@@ -668,7 +684,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AUTOMATION & AI AGENT FEATURES API ROUTES
   
   // Automation Rules
-  app.get("/api/automation/rules", async (req, res) => {
+  app.get("/api/automation/rules", isAuthenticated, async (req, res) => {
     try {
       const rules = await storage.getAutomationRules();
       res.json(rules);
@@ -677,7 +693,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/automation/rules", async (req, res) => {
+  app.post("/api/automation/rules", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertAutomationRuleSchema.parse(req.body);
       const rule = await storage.createAutomationRule(validatedData);
@@ -712,7 +728,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/automation/rules/:id", async (req, res) => {
+  app.delete("/api/automation/rules/:id", isAuthenticated, async (req, res) => {
     try {
       // Unschedule the rule first
       schedulerService.unscheduleRule(req.params.id);
@@ -725,7 +741,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Test automation endpoint
-  app.post("/api/automation/test/:ruleId", async (req, res) => {
+  app.post("/api/automation/test/:ruleId", isAuthenticated, async (req, res) => {
     try {
       const result = await automationService.executeRule(req.params.ruleId, true); // test mode
       res.json(result);
@@ -735,7 +751,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Automation Logs
-  app.get("/api/automation/logs", async (req, res) => {
+  app.get("/api/automation/logs", isAuthenticated, async (req, res) => {
     try {
       const logs = await storage.getAutomationLogs();
       res.json(logs);
@@ -797,7 +813,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/automation/uploads", async (req, res) => {
+  app.get("/api/automation/uploads", isAuthenticated, async (req, res) => {
     try {
       const uploads = await storage.getPipelineUploads();
       res.json(uploads);
@@ -807,7 +823,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Scheduler management endpoints
-  app.get("/api/automation/scheduler/status", async (req, res) => {
+  app.get("/api/automation/scheduler/status", isAuthenticated, async (req, res) => {
     try {
       const status = schedulerService.getStatus();
       res.json(status);
@@ -816,7 +832,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/automation/scheduler/reload", async (req, res) => {
+  app.post("/api/automation/scheduler/reload", isAuthenticated, async (req, res) => {
     try {
       await schedulerService.reloadRules();
       res.json({ message: "Scheduler reloaded successfully" });
@@ -825,7 +841,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/automation/scheduler/trigger/:ruleId", async (req, res) => {
+  app.post("/api/automation/scheduler/trigger/:ruleId", isAuthenticated, async (req, res) => {
     try {
       await schedulerService.triggerRule(req.params.ruleId);
       res.json({ message: "Rule triggered successfully" });
@@ -837,7 +853,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AGENTIC CRM FEATURES API ROUTES
 
   // Users endpoints
-  app.get("/api/users", async (req, res) => {
+  app.get("/api/users", isAuthenticated, async (req, res) => {
     try {
       const users = await storage.getUsers();
       res.json(users);
@@ -846,7 +862,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/users/:id", async (req, res) => {
+  app.get("/api/users/:id", isAuthenticated, async (req, res) => {
     try {
       const user = await storage.getUser(req.params.id);
       if (!user) {
@@ -858,9 +874,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/users", async (req, res) => {
+  app.post("/api/users", isAuthenticated, async (req, res) => {
     try {
-      const validatedData = insertUserSchema.parse(req.body);
+      const validatedData = upsertUserSchema.parse(req.body);
       const user = await storage.createUser(validatedData);
       res.status(201).json(user);
     } catch (error) {
@@ -869,7 +885,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Agent Notifications endpoints
-  app.get("/api/notifications", async (req, res) => {
+  app.get("/api/notifications", isAuthenticated, async (req, res) => {
     try {
       const userId = req.query.userId as string;
       const notifications = await storage.getNotifications(userId);
@@ -879,7 +895,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/notifications/unread/:userId", async (req, res) => {
+  app.get("/api/notifications/unread/:userId", isAuthenticated, async (req, res) => {
     try {
       const notifications = await storage.getUnreadNotifications(req.params.userId);
       res.json(notifications);
@@ -888,7 +904,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/notifications", async (req, res) => {
+  app.post("/api/notifications", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertAgentNotificationSchema.parse(req.body);
       const notification = await storage.createNotification(validatedData);
@@ -898,7 +914,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/notifications/:id/read", async (req, res) => {
+  app.put("/api/notifications/:id/read", isAuthenticated, async (req, res) => {
     try {
       await storage.markNotificationRead(req.params.id);
       res.json({ success: true });
@@ -908,7 +924,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Pipeline Health endpoints
-  app.get("/api/pipeline-health", async (req, res) => {
+  app.get("/api/pipeline-health", isAuthenticated, async (req, res) => {
     try {
       const pipelineHealth = await storage.getPipelineHealth();
       res.json(pipelineHealth);
@@ -917,7 +933,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/pipeline-health/at-risk", async (req, res) => {
+  app.get("/api/pipeline-health/at-risk", isAuthenticated, async (req, res) => {
     try {
       const atRiskDeals = await storage.getAtRiskDeals();
       res.json(atRiskDeals);
@@ -926,7 +942,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/pipeline-health/:dealId", async (req, res) => {
+  app.get("/api/pipeline-health/:dealId", isAuthenticated, async (req, res) => {
     try {
       const health = await storage.getDealHealth(req.params.dealId);
       if (!health) {
@@ -938,7 +954,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/pipeline-health/:dealId", async (req, res) => {
+  app.put("/api/pipeline-health/:dealId", isAuthenticated, async (req, res) => {
     try {
       const updates = req.body;
       const health = await storage.updateDealHealth(req.params.dealId, updates);
@@ -949,7 +965,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Data Hygiene endpoints
-  app.get("/api/data-hygiene", async (req, res) => {
+  app.get("/api/data-hygiene", isAuthenticated, async (req, res) => {
     try {
       const issues = await storage.getDataHygieneIssues();
       res.json(issues);
@@ -958,7 +974,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/data-hygiene/unresolved", async (req, res) => {
+  app.get("/api/data-hygiene/unresolved", isAuthenticated, async (req, res) => {
     try {
       const issues = await storage.getUnresolvedIssues();
       res.json(issues);
@@ -967,7 +983,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/data-hygiene", async (req, res) => {
+  app.post("/api/data-hygiene", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertDataHygieneSchema.parse(req.body);
       const issue = await storage.createHygieneIssue(validatedData);
@@ -977,7 +993,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/data-hygiene/:id/resolve", async (req, res) => {
+  app.put("/api/data-hygiene/:id/resolve", isAuthenticated, async (req, res) => {
     try {
       const { resolvedBy } = req.body;
       await storage.resolveHygieneIssue(req.params.id, resolvedBy);
@@ -988,7 +1004,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Post-Call Actions endpoints
-  app.get("/api/post-call-actions", async (req, res) => {
+  app.get("/api/post-call-actions", isAuthenticated, async (req, res) => {
     try {
       const actions = await storage.getPostCallActions();
       res.json(actions);
@@ -997,7 +1013,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/post-call-actions/contact/:contactId", async (req, res) => {
+  app.get("/api/post-call-actions/contact/:contactId", isAuthenticated, async (req, res) => {
     try {
       const actions = await storage.getActionsByContact(req.params.contactId);
       res.json(actions);
@@ -1006,7 +1022,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/post-call-actions", async (req, res) => {
+  app.post("/api/post-call-actions", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertPostCallActionSchema.parse(req.body);
       const action = await storage.createPostCallAction(validatedData);
@@ -1016,7 +1032,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/post-call-actions/:id/complete", async (req, res) => {
+  app.put("/api/post-call-actions/:id/complete", isAuthenticated, async (req, res) => {
     try {
       await storage.completeAction(req.params.id);
       res.json({ success: true });
@@ -1026,7 +1042,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Knowledge Base endpoints
-  app.get("/api/knowledge-base", async (req, res) => {
+  app.get("/api/knowledge-base", isAuthenticated, async (req, res) => {
     try {
       const entries = await storage.getKnowledgeBase();
       res.json(entries);
@@ -1035,7 +1051,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/knowledge-base/search", async (req, res) => {
+  app.get("/api/knowledge-base/search", isAuthenticated, async (req, res) => {
     try {
       const query = req.query.q as string;
       const category = req.query.category as string;
@@ -1046,7 +1062,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/knowledge-base", async (req, res) => {
+  app.post("/api/knowledge-base", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertKnowledgeBaseSchema.parse(req.body);
       const entry = await storage.createKnowledgeEntry(validatedData);
@@ -1057,7 +1073,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Daily Briefings endpoints
-  app.get("/api/daily-briefings/:userId", async (req, res) => {
+  app.get("/api/daily-briefings/:userId", isAuthenticated, async (req, res) => {
     try {
       const limit = parseInt(req.query.limit as string) || 7;
       const briefings = await storage.getLatestBriefings(req.params.userId, limit);
@@ -1067,7 +1083,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/daily-briefings/:userId/today", async (req, res) => {
+  app.get("/api/daily-briefings/:userId/today", isAuthenticated, async (req, res) => {
     try {
       const today = new Date();
       const briefing = await storage.getDailyBriefing(req.params.userId, today);
@@ -1080,7 +1096,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/daily-briefings", async (req, res) => {
+  app.post("/api/daily-briefings", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertDailyBriefingSchema.parse(req.body);
       const briefing = await storage.createDailyBriefing(validatedData);
@@ -1091,7 +1107,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // AI-powered briefing generation
-  app.post("/api/daily-briefings/generate/:userId", async (req, res) => {
+  app.post("/api/daily-briefings/generate/:userId", isAuthenticated, async (req, res) => {
     try {
       const userId = req.params.userId;
       const today = new Date();
@@ -1132,7 +1148,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Excel Pipeline Import endpoints
-  app.post("/api/excel/parse-pipeline", upload.single('excelFile'), async (req, res) => {
+  app.post("/api/excel/parse-pipeline", isAuthenticated, upload.single('excelFile'), async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ message: "No file uploaded" });
@@ -1161,7 +1177,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/excel/import-pipeline", upload.single('excelFile'), async (req, res) => {
+  app.post("/api/excel/import-pipeline", isAuthenticated, upload.single('excelFile'), async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ message: "No file uploaded" });
@@ -1210,7 +1226,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/excel/import-specific-file", async (req, res) => {
+  app.post("/api/excel/import-specific-file", isAuthenticated, async (req, res) => {
     try {
       const { fileName, salesHeadEmail, createAutomationRules } = req.body;
       

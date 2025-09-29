@@ -13,7 +13,7 @@ import {
   type InsertEmailTemplate,
   type Metrics,
   type User,
-  type InsertUser,
+  type UpsertUser,
   type AgentNotification,
   type InsertAgentNotification,
   type PipelineHealth,
@@ -91,9 +91,10 @@ export interface IStorage {
   
   // AGENTIC CRM FEATURES
   
-  // Users
+  // Users - Required for Replit Auth
   getUsers(): Promise<User[]>;
   getUser(id: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, user: Partial<User>): Promise<User | undefined>;
   
@@ -347,6 +348,22 @@ export class DatabaseStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.id, id));
     return user || undefined;
+  }
+
+  // Required for Replit Auth
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
