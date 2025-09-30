@@ -274,6 +274,51 @@ export const pipelineUploads = pgTable("pipeline_uploads", {
   mappings: json("mappings"), // column mappings
 });
 
+// Deal Documents - Store uploaded documents for AI training
+export const dealDocuments = pgTable("deal_documents", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
+  dealId: varchar("deal_id").notNull(),
+  uploadedBy: varchar("uploaded_by").notNull(),
+  filename: text("filename").notNull(),
+  originalName: text("original_name").notNull(),
+  storagePath: text("storage_path").notNull(), // Path to stored file
+  mimeType: text("mime_type").notNull(), // application/pdf, text/plain, etc.
+  sizeBytes: integer("size_bytes").notNull(),
+  status: text("status").default("uploaded"), // uploaded, processing, processed, failed
+  summary: text("summary"), // AI-generated summary
+  processedAt: timestamp("processed_at"),
+  uploadedAt: timestamp("uploaded_at").defaultNow(),
+});
+
+// Deal Document Chunks - Store processed text chunks with embeddings
+export const dealDocumentChunks = pgTable("deal_document_chunks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
+  dealId: varchar("deal_id").notNull(), // Direct deal reference for easier querying
+  documentId: varchar("document_id").notNull(),
+  chunkIndex: integer("chunk_index").notNull(),
+  content: text("content").notNull(),
+  tokenCount: integer("token_count").default(0),
+  embedding: json("embedding"), // Vector embedding for semantic search
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Deal AI Suggestions - AI-generated insights from uploaded documents
+export const dealAiSuggestions = pgTable("deal_ai_suggestions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull(), // Multi-tenant support
+  dealId: varchar("deal_id").notNull(),
+  sourceDocumentIds: json("source_document_ids"), // Array of document IDs used for this suggestion
+  suggestionType: text("suggestion_type").notNull(), // coaching, next_steps, risk_alert, opportunity
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  confidence: decimal("confidence", { precision: 3, scale: 2 }), // 0.00 to 1.00
+  createdByModel: text("created_by_model").default("gpt-4"), // AI model used
+  isRead: boolean("is_read").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Insert schemas
 export const insertOrganizationSchema = createInsertSchema(organizations).pick({
   name: true,
@@ -399,6 +444,26 @@ export const insertPipelineUploadSchema = createInsertSchema(pipelineUploads).om
   processedAt: true,
 });
 
+export const insertDealDocumentSchema = createInsertSchema(dealDocuments).omit({
+  id: true,
+  organizationId: true,
+  uploadedAt: true,
+  processedAt: true,
+});
+
+export const insertDealDocumentChunkSchema = createInsertSchema(dealDocumentChunks).omit({
+  id: true,
+  organizationId: true,
+  createdAt: true,
+});
+
+export const insertDealAiSuggestionSchema = createInsertSchema(dealAiSuggestions).omit({
+  id: true,
+  organizationId: true,
+  createdAt: true,
+  isRead: true,
+});
+
 // Types
 export type Organization = typeof organizations.$inferSelect;
 export type InsertOrganization = z.infer<typeof insertOrganizationSchema>;
@@ -437,3 +502,9 @@ export type AutomationLog = typeof automationLogs.$inferSelect;
 export type InsertAutomationLog = z.infer<typeof insertAutomationLogSchema>;
 export type PipelineUpload = typeof pipelineUploads.$inferSelect;
 export type InsertPipelineUpload = z.infer<typeof insertPipelineUploadSchema>;
+export type DealDocument = typeof dealDocuments.$inferSelect;
+export type InsertDealDocument = z.infer<typeof insertDealDocumentSchema>;
+export type DealDocumentChunk = typeof dealDocumentChunks.$inferSelect;
+export type InsertDealDocumentChunk = z.infer<typeof insertDealDocumentChunkSchema>;
+export type DealAiSuggestion = typeof dealAiSuggestions.$inferSelect;
+export type InsertDealAiSuggestion = z.infer<typeof insertDealAiSuggestionSchema>;
