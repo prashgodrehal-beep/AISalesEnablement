@@ -9,6 +9,7 @@ import { setupAuth, isAuthenticated } from "./replitAuth";
 import { insertAutomationRuleSchema, insertPipelineUploadSchema, insertDealDocumentSchema } from "@shared/schema";
 import { fileStorage } from "./services/fileStorage";
 import { documentProcessingService } from "./services/documentProcessing";
+import { dealAiCoachService } from "./services/dealAiCoach";
 import multer from "multer";
 import path from "path";
 import { 
@@ -425,6 +426,122 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ message: "Document deleted successfully" });
     } catch (error) {
       res.status(500).json({ message: "Failed to delete document", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Deal AI Coaching endpoints
+  app.post("/api/deals/:dealId/generate-insights", isAuthenticated, async (req, res) => {
+    try {
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      
+      // Verify the deal exists and user has access
+      const deal = await storage.getDeal(req.params.dealId, organizationId);
+      if (!deal) {
+        return res.status(404).json({ message: "Deal not found" });
+      }
+
+      // Non-admin users can only generate insights for deals assigned to them
+      if (!isAdmin && deal.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Generate and save AI coaching suggestions
+      await dealAiCoachService.saveDealSuggestions(req.params.dealId, organizationId, userId);
+
+      // Return the newly generated suggestions
+      const suggestions = await storage.getDealSuggestions(req.params.dealId, organizationId);
+      res.status(201).json(suggestions);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to generate insights", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.get("/api/deals/:dealId/suggestions", isAuthenticated, async (req, res) => {
+    try {
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      
+      // Verify the deal exists and user has access
+      const deal = await storage.getDeal(req.params.dealId, organizationId);
+      if (!deal) {
+        return res.status(404).json({ message: "Deal not found" });
+      }
+
+      // Non-admin users can only view suggestions for deals assigned to them
+      if (!isAdmin && deal.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const suggestions = await storage.getDealSuggestions(req.params.dealId, organizationId);
+      res.json(suggestions);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch suggestions" });
+    }
+  });
+
+  app.post("/api/deals/:dealId/ask", isAuthenticated, async (req, res) => {
+    try {
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      
+      // Verify the deal exists and user has access
+      const deal = await storage.getDeal(req.params.dealId, organizationId);
+      if (!deal) {
+        return res.status(404).json({ message: "Deal not found" });
+      }
+
+      // Non-admin users can only ask questions for deals assigned to them
+      if (!isAdmin && deal.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { question } = req.body;
+      if (!question || typeof question !== 'string') {
+        return res.status(400).json({ message: "Question is required" });
+      }
+
+      const answer = await dealAiCoachService.analyzeSpecificQuestion(
+        req.params.dealId,
+        organizationId,
+        question
+      );
+
+      res.json({ question, answer });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to answer question", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.patch("/api/deals/:dealId/suggestions/:suggestionId/read", isAuthenticated, async (req, res) => {
+    try {
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      
+      // First, fetch and verify the suggestion exists and belongs to this organization
+      const suggestions = await storage.getDealSuggestions(req.params.dealId, organizationId);
+      const suggestion = suggestions.find(s => s.id === req.params.suggestionId);
+      
+      if (!suggestion) {
+        return res.status(404).json({ message: "Suggestion not found" });
+      }
+
+      // Verify the suggestion belongs to the specified deal
+      if (suggestion.dealId !== req.params.dealId) {
+        return res.status(403).json({ message: "Suggestion does not belong to this deal" });
+      }
+
+      // Verify the deal exists and user has access
+      const deal = await storage.getDeal(req.params.dealId, organizationId);
+      if (!deal) {
+        return res.status(404).json({ message: "Deal not found" });
+      }
+
+      // Non-admin users can only mark suggestions as read for deals assigned to them
+      if (!isAdmin && deal.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      await storage.markSuggestionAsRead(req.params.suggestionId, organizationId);
+      res.json({ message: "Suggestion marked as read" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to mark suggestion as read" });
     }
   });
 
