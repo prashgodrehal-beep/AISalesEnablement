@@ -34,6 +34,12 @@ import {
   type InsertAutomationLog,
   type PipelineUpload,
   type InsertPipelineUpload,
+  type DealDocument,
+  type InsertDealDocument,
+  type DealDocumentChunk,
+  type InsertDealDocumentChunk,
+  type DealAiSuggestion,
+  type InsertDealAiSuggestion,
   contacts,
   deals,
   activities,
@@ -51,6 +57,9 @@ import {
   automationRules,
   automationLogs,
   pipelineUploads,
+  dealDocuments,
+  dealDocumentChunks,
+  dealAiSuggestions,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -139,6 +148,22 @@ export interface IStorage {
   getLatestBriefings(userId: string, organizationId: string, limit?: number): Promise<DailyBriefing[]>;
   getDailyBriefing(userId: string, organizationId: string, date: Date): Promise<DailyBriefing | undefined>;
   createDailyBriefing(briefing: InsertDailyBriefing): Promise<DailyBriefing>;
+  
+  // Deal Documents
+  getDealDocuments(dealId: string, organizationId: string): Promise<DealDocument[]>;
+  getDealDocument(id: string, organizationId: string): Promise<DealDocument | undefined>;
+  createDealDocument(document: InsertDealDocument): Promise<DealDocument>;
+  updateDealDocument(id: string, updates: Partial<DealDocument>, organizationId: string): Promise<DealDocument | undefined>;
+  deleteDealDocument(id: string, organizationId: string): Promise<void>;
+  
+  // Deal Document Chunks
+  getDocumentChunks(documentId: string, organizationId: string): Promise<DealDocumentChunk[]>;
+  createDocumentChunk(chunk: InsertDealDocumentChunk): Promise<DealDocumentChunk>;
+  
+  // Deal AI Suggestions
+  getDealSuggestions(dealId: string, organizationId: string): Promise<DealAiSuggestion[]>;
+  createDealSuggestion(suggestion: InsertDealAiSuggestion): Promise<DealAiSuggestion>;
+  markSuggestionAsRead(id: string, organizationId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -864,6 +889,108 @@ export class DatabaseStorage implements IStorage {
       .where(eq(pipelineUploads.id, id))
       .returning();
     return upload;
+  }
+
+  // Deal Documents
+  async getDealDocuments(dealId: string, organizationId: string): Promise<DealDocument[]> {
+    return await db
+      .select()
+      .from(dealDocuments)
+      .where(and(
+        eq(dealDocuments.dealId, dealId),
+        eq(dealDocuments.organizationId, organizationId)
+      ))
+      .orderBy(desc(dealDocuments.uploadedAt));
+  }
+
+  async getDealDocument(id: string, organizationId: string): Promise<DealDocument | undefined> {
+    const [document] = await db
+      .select()
+      .from(dealDocuments)
+      .where(and(
+        eq(dealDocuments.id, id),
+        eq(dealDocuments.organizationId, organizationId)
+      ));
+    return document;
+  }
+
+  async createDealDocument(insertDocument: InsertDealDocument): Promise<DealDocument> {
+    const [document] = await db
+      .insert(dealDocuments)
+      .values(insertDocument)
+      .returning();
+    return document;
+  }
+
+  async updateDealDocument(id: string, updates: Partial<DealDocument>, organizationId: string): Promise<DealDocument | undefined> {
+    const [document] = await db
+      .update(dealDocuments)
+      .set(updates)
+      .where(and(
+        eq(dealDocuments.id, id),
+        eq(dealDocuments.organizationId, organizationId)
+      ))
+      .returning();
+    return document;
+  }
+
+  async deleteDealDocument(id: string, organizationId: string): Promise<void> {
+    await db
+      .delete(dealDocuments)
+      .where(and(
+        eq(dealDocuments.id, id),
+        eq(dealDocuments.organizationId, organizationId)
+      ));
+  }
+
+  // Deal Document Chunks
+  async getDocumentChunks(documentId: string, organizationId: string): Promise<DealDocumentChunk[]> {
+    return await db
+      .select()
+      .from(dealDocumentChunks)
+      .where(and(
+        eq(dealDocumentChunks.documentId, documentId),
+        eq(dealDocumentChunks.organizationId, organizationId)
+      ))
+      .orderBy(dealDocumentChunks.chunkIndex);
+  }
+
+  async createDocumentChunk(insertChunk: InsertDealDocumentChunk): Promise<DealDocumentChunk> {
+    const [chunk] = await db
+      .insert(dealDocumentChunks)
+      .values(insertChunk)
+      .returning();
+    return chunk;
+  }
+
+  // Deal AI Suggestions
+  async getDealSuggestions(dealId: string, organizationId: string): Promise<DealAiSuggestion[]> {
+    return await db
+      .select()
+      .from(dealAiSuggestions)
+      .where(and(
+        eq(dealAiSuggestions.dealId, dealId),
+        eq(dealAiSuggestions.organizationId, organizationId)
+      ))
+      .orderBy(desc(dealAiSuggestions.createdAt));
+  }
+
+  async createDealSuggestion(insertSuggestion: InsertDealAiSuggestion): Promise<DealAiSuggestion> {
+    const [suggestion] = await db
+      .insert(dealAiSuggestions)
+      .values(insertSuggestion)
+      .returning();
+    return suggestion;
+  }
+
+  async markSuggestionAsRead(id: string, organizationId: string): Promise<void> {
+    await db
+      .update(dealAiSuggestions)
+      .set({ isRead: true })
+      .where(and(
+        eq(dealAiSuggestions.id, id),
+        eq(dealAiSuggestions.organizationId, organizationId)
+      ));
   }
 }
 
