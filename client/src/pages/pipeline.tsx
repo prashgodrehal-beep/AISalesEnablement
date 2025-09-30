@@ -11,7 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Plus, DollarSign, Calendar, User, TrendingUp, Filter } from "lucide-react";
+import { Plus, DollarSign, Calendar, User, TrendingUp, Filter, FileText } from "lucide-react";
+import { DealDetailDialog } from "@/components/DealDetailDialog";
 
 interface Deal {
   id: string;
@@ -39,6 +40,7 @@ const stages = [
 export default function Pipeline() {
   const [selectedStage, setSelectedStage] = useState("all");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [selectedDeal, setSelectedDeal] = useState<{ id: string; title: string } | null>(null);
   const [formData, setFormData] = useState({
     title: "",
     value: "",
@@ -112,7 +114,7 @@ export default function Pipeline() {
       title: formData.title,
       value: String(formData.value),
       stage: formData.stage,
-      probability: parseInt(formData.probability), // Send as integer (0-100) as expected by database
+      probability: formData.probability, // Send as integer (0-100) as expected by database
       expectedCloseDate: formData.expectedCloseDate || undefined, // Send as ISO string, backend will handle conversion
       notes: ""
     };
@@ -395,6 +397,20 @@ export default function Pipeline() {
                           </Select>
                         </div>
                       </div>
+
+                      {/* AI Coaching */}
+                      <div className="mt-3">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="w-full"
+                          onClick={() => setSelectedDeal({ id: deal.id, title: deal.title })}
+                          data-testid={`button-ai-coaching-${deal.id}`}
+                        >
+                          <FileText className="h-4 w-4 mr-2" />
+                          AI Coaching
+                        </Button>
+                      </div>
                     </CardContent>
                   </Card>
                 );
@@ -403,6 +419,15 @@ export default function Pipeline() {
           )}
         </main>
       </div>
+
+      {selectedDeal && (
+        <DealDetailDialog
+          dealId={selectedDeal.id}
+          dealTitle={selectedDeal.title}
+          open={!!selectedDeal}
+          onOpenChange={(open) => !open && setSelectedDeal(null)}
+        />
+      )}
     </div>
   );
 }
