@@ -1,5 +1,6 @@
 import { openai } from "./openai";
 import { storage } from "../storage";
+import { fileStorage } from "./fileStorage";
 import fs from "fs/promises";
 import type { DealDocument } from "@shared/schema";
 
@@ -19,7 +20,7 @@ class DocumentProcessingService {
       
       await storage.updateDealDocumentStatus(document.id, 'processing', document.organizationId);
 
-      const filePath = require("./fileStorage").fileStorage.getFilePath(document.storagePath);
+      const filePath = fileStorage.getFilePath(document.storagePath);
       const text = await this.extractText(filePath, document.mimeType);
       
       if (!text || text.trim().length === 0) {

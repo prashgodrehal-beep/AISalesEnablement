@@ -49,7 +49,7 @@ export const contacts = pgTable("contacts", {
 export const deals = pgTable("deals", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   organizationId: varchar("organization_id").notNull(), // Multi-tenant support
-  contactId: varchar("contact_id").notNull(),
+  contactId: varchar("contact_id"), // Optional - deals can be created without a contact
   title: text("title").notNull(),
   value: decimal("value", { precision: 10, scale: 2 }).notNull(),
   stage: text("stage").notNull(), // prospecting, qualification, proposal, negotiation, closed_won, closed_lost
