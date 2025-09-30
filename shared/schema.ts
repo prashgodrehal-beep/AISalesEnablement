@@ -458,7 +458,6 @@ export const insertDealDocumentChunkSchema = createInsertSchema(dealDocumentChun
 
 export const insertDealAiSuggestionSchema = createInsertSchema(dealAiSuggestions).omit({
   id: true,
-  organizationId: true,
   createdAt: true,
   isRead: true,
 });
