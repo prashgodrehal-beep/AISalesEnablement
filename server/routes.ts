@@ -6,7 +6,8 @@ import { automationService } from "./services/automation";
 import { schedulerService } from "./services/scheduler";
 import { excelService } from "./services/excel";
 import { setupAuth, isAuthenticated } from "./replitAuth";
-import { insertAutomationRuleSchema, insertPipelineUploadSchema } from "@shared/schema";
+import { insertAutomationRuleSchema, insertPipelineUploadSchema, insertDealDocumentSchema } from "@shared/schema";
+import { fileStorage } from "./services/fileStorage";
 import multer from "multer";
 import path from "path";
 import { 
@@ -288,6 +289,136 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(deal);
     } catch (error) {
       res.status(400).json({ message: "Invalid deal data", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Deal Documents endpoints
+  const dealDocumentUpload = multer({ 
+    dest: 'uploads/temp',
+    limits: { fileSize: 25 * 1024 * 1024 } // 25MB limit
+  });
+
+  app.post("/api/deals/:dealId/documents", isAuthenticated, dealDocumentUpload.single('file'), async (req, res) => {
+    try {
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      
+      if (!req.file) {
+        return res.status(400).json({ message: "No file uploaded" });
+      }
+
+      // Verify the deal exists and user has access
+      const deal = await storage.getDeal(req.params.dealId, organizationId);
+      if (!deal) {
+        return res.status(404).json({ message: "Deal not found" });
+      }
+
+      // Non-admin users can only upload to deals assigned to them
+      if (!isAdmin && deal.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Store the file using fileStorage service
+      const fileResult = await fileStorage.storeFile(req.file, organizationId, req.params.dealId);
+
+      // Create document record in database
+      const document = await storage.createDealDocument({
+        dealId: req.params.dealId,
+        uploadedBy: userId,
+        filename: fileResult.storagePath.split('/').pop() || req.file.originalname,
+        originalName: req.file.originalname,
+        storagePath: fileResult.storagePath,
+        mimeType: req.file.mimetype,
+        sizeBytes: fileResult.sizeBytes,
+        status: 'uploaded',
+        organizationId
+      });
+
+      res.status(201).json(document);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to upload document", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.get("/api/deals/:dealId/documents", isAuthenticated, async (req, res) => {
+    try {
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      
+      // Verify the deal exists and user has access
+      const deal = await storage.getDeal(req.params.dealId, organizationId);
+      if (!deal) {
+        return res.status(404).json({ message: "Deal not found" });
+      }
+
+      // Non-admin users can only view documents for deals assigned to them
+      if (!isAdmin && deal.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const documents = await storage.getDealDocuments(req.params.dealId, organizationId);
+      res.json(documents);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch documents" });
+    }
+  });
+
+  app.get("/api/deals/:dealId/documents/:documentId/download", isAuthenticated, async (req, res) => {
+    try {
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      
+      // Verify document exists and belongs to the organization
+      const document = await storage.getDealDocument(req.params.documentId, organizationId);
+      if (!document) {
+        return res.status(404).json({ message: "Document not found" });
+      }
+
+      // Verify the deal and access
+      const deal = await storage.getDeal(document.dealId, organizationId);
+      if (!deal) {
+        return res.status(404).json({ message: "Deal not found" });
+      }
+
+      // Non-admin users can only download documents for deals assigned to them
+      if (!isAdmin && deal.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const filePath = fileStorage.getFilePath(document.storagePath);
+      res.download(filePath, document.originalName);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to download document", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.delete("/api/deals/:dealId/documents/:documentId", isAuthenticated, async (req, res) => {
+    try {
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      
+      // Verify document exists and belongs to the organization
+      const document = await storage.getDealDocument(req.params.documentId, organizationId);
+      if (!document) {
+        return res.status(404).json({ message: "Document not found" });
+      }
+
+      // Verify the deal and access
+      const deal = await storage.getDeal(document.dealId, organizationId);
+      if (!deal) {
+        return res.status(404).json({ message: "Deal not found" });
+      }
+
+      // Non-admin users can only delete documents for deals assigned to them
+      if (!isAdmin && deal.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Delete file from storage
+      await fileStorage.deleteFile(document.storagePath);
+
+      // Delete document record from database
+      await storage.deleteDealDocument(req.params.documentId, organizationId);
+
+      res.json({ message: "Document deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete document", error: error instanceof Error ? error.message : String(error) });
     }
   });
 
