@@ -10,6 +10,15 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+**2025-09-30**: Completed AI-powered Deal Document Management and Coaching System
+- **Document Upload & Processing**: Implemented secure file upload system for deal-specific documents (.txt, .md, .json) with automatic text extraction and intelligent chunking (1000 chars with 200 overlap)
+- **RAG-Based AI Coaching**: Built Retrieval-Augmented Generation engine using OpenAI embeddings (text-embedding-3-small) and GPT-4 for context-aware insights
+- **AI Insight Categories**: System generates insights across 5 categories (strategy, next_steps, risks, opportunities, communication) with confidence scoring
+- **Interactive Q&A**: Deal-specific question answering using semantic search over document chunks
+- **Frontend Integration**: Created comprehensive DealDetailDialog component with 3 tabs (Documents, AI Insights, Ask AI) accessible from pipeline page
+- **Database Schema**: Added 3 new tables (deal_documents, deal_document_chunks, deal_ai_suggestions) with multi-tenant isolation
+- **Security**: Implemented RBAC enforcement and path traversal protection across all document endpoints
+
 **2025-09-14**: Completed comprehensive Excel pipeline data integration and AI automation system setup
 - **Excel Multi-Sheet Processing**: Successfully implemented processing for both Contacts and Leads_Deals sheets
 - **Data Import Achievement**: Imported 314 real contacts with emails and 5 deals from user's B2B pipeline Excel file  
@@ -44,10 +53,12 @@ Preferred communication style: Simple, everyday language.
 - **Pipeline Management**: Deal stages with probability tracking and automated health monitoring
 
 ## AI Integration Architecture
-- **AI Service**: OpenAI GPT-5 integration for generating insights, email templates, and lead scoring
+- **AI Service**: OpenAI GPT-4 integration for generating insights, email templates, and lead scoring
+- **Document Intelligence**: RAG-based document analysis with text-embedding-3-small for semantic search and GPT-4 for insight generation
 - **Insight Generation**: Automated analysis of contact behavior patterns and sales opportunities
 - **Email Automation**: AI-generated email templates based on contact context and sales stage
 - **Lead Scoring**: Machine learning-powered scoring based on behavioral data and engagement patterns
+- **Deal Coaching**: AI-powered document analysis providing strategic insights, risk assessment, and actionable recommendations
 
 ## Development & Deployment
 - **Development**: Hot module replacement with Vite development server
