@@ -154,11 +154,13 @@ export interface IStorage {
   getDealDocument(id: string, organizationId: string): Promise<DealDocument | undefined>;
   createDealDocument(document: InsertDealDocument): Promise<DealDocument>;
   updateDealDocument(id: string, updates: Partial<DealDocument>, organizationId: string): Promise<DealDocument | undefined>;
+  updateDealDocumentStatus(id: string, status: string, organizationId: string): Promise<void>;
   deleteDealDocument(id: string, organizationId: string): Promise<void>;
   
   // Deal Document Chunks
-  getDocumentChunks(documentId: string, organizationId: string): Promise<DealDocumentChunk[]>;
   createDocumentChunk(chunk: InsertDealDocumentChunk): Promise<DealDocumentChunk>;
+  getDocumentChunks(documentId: string, organizationId: string): Promise<DealDocumentChunk[]>;
+  getDocumentChunksForDeal(dealId: string, organizationId: string): Promise<DealDocumentChunk[]>;
   
   // Deal AI Suggestions
   getDealSuggestions(dealId: string, organizationId: string): Promise<DealAiSuggestion[]>;
@@ -943,6 +945,16 @@ export class DatabaseStorage implements IStorage {
       ));
   }
 
+  async updateDealDocumentStatus(id: string, status: string, organizationId: string): Promise<void> {
+    await db
+      .update(dealDocuments)
+      .set({ status })
+      .where(and(
+        eq(dealDocuments.id, id),
+        eq(dealDocuments.organizationId, organizationId)
+      ));
+  }
+
   // Deal Document Chunks
   async getDocumentChunks(documentId: string, organizationId: string): Promise<DealDocumentChunk[]> {
     return await db
@@ -961,6 +973,17 @@ export class DatabaseStorage implements IStorage {
       .values(insertChunk)
       .returning();
     return chunk;
+  }
+
+  async getDocumentChunksForDeal(dealId: string, organizationId: string): Promise<DealDocumentChunk[]> {
+    return await db
+      .select()
+      .from(dealDocumentChunks)
+      .where(and(
+        eq(dealDocumentChunks.dealId, dealId),
+        eq(dealDocumentChunks.organizationId, organizationId)
+      ))
+      .orderBy(dealDocumentChunks.chunkIndex);
   }
 
   // Deal AI Suggestions

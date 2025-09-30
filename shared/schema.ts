@@ -453,7 +453,6 @@ export const insertDealDocumentSchema = createInsertSchema(dealDocuments).omit({
 
 export const insertDealDocumentChunkSchema = createInsertSchema(dealDocumentChunks).omit({
   id: true,
-  organizationId: true,
   createdAt: true,
 });
 

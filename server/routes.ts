@@ -8,6 +8,7 @@ import { excelService } from "./services/excel";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { insertAutomationRuleSchema, insertPipelineUploadSchema, insertDealDocumentSchema } from "@shared/schema";
 import { fileStorage } from "./services/fileStorage";
+import { documentProcessingService } from "./services/documentProcessing";
 import multer from "multer";
 import path from "path";
 import { 
@@ -331,6 +332,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         sizeBytes: fileResult.sizeBytes,
         status: 'uploaded',
         organizationId
+      });
+
+      // Trigger async document processing
+      documentProcessingService.processDocument(document).catch(error => {
+        console.error(`[DOC PROCESSING] Failed to process document ${document.id}:`, error);
       });
 
       res.status(201).json(document);
