@@ -10,6 +10,13 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+**2025-10-18**: Fixed stuck button issue when creating contacts and deals
+- **Issue**: Create button remained in "Creating..." state indefinitely, requiring page refresh to see created items
+- **Root Cause**: Backend was blocking HTTP response while generating AI insights via OpenAI, causing frontend to wait indefinitely
+- **Solution**: Moved AI insight generation to run asynchronously after sending immediate HTTP response (201 status)
+- **Impact**: Contact and deal creation now completes instantly with proper UI feedback, while AI insights generate in the background
+- **Technical Details**: Modified POST /api/contacts and POST /api/deals to send response immediately, then trigger AI analysis non-blocking
+
 **2025-09-30**: Completed AI-powered Deal Document Management and Coaching System
 - **Document Upload & Processing**: Implemented secure file upload system for deal-specific documents (.txt, .md, .json) with automatic text extraction and intelligent chunking (1000 chars with 200 overlap)
 - **RAG-Based AI Coaching**: Built Retrieval-Augmented Generation engine using OpenAI embeddings (text-embedding-3-small) and GPT-4 for context-aware insights
