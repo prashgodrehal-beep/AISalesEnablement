@@ -1054,6 +1054,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const organizationId = await getOrganizationId(req);
       const { title, content, category, tags, scenario } = req.body;
       
+      console.log('[KNOWLEDGE] Creating entry:', { title, content: content?.substring(0, 100), category, tags, organizationId });
+      
       const entry = await storage.createKnowledgeEntry({
         title,
         content,
@@ -1062,8 +1064,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         organizationId
       });
       
+      console.log('[KNOWLEDGE] Entry created successfully:', entry.id);
       res.status(201).json({ message: "New coaching prompt added", entry });
     } catch (error) {
+      console.error('[KNOWLEDGE] Failed to create entry:', error);
       res.status(500).json({ message: "Failed to add prompt", error: error instanceof Error ? error.message : String(error) });
     }
   });
