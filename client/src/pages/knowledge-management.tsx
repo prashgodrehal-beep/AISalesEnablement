@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { BookOpen, Brain, Users, Lightbulb, MessageSquare, Award, Target, Plus, Save, Database } from "lucide-react";
+import { BookOpen, Brain, Users, Lightbulb, MessageSquare, Award, Target, Plus, Save, Database, Upload, FileText, Loader2 } from "lucide-react";
 
 interface KnowledgeEntry {
   id: string;
@@ -44,6 +44,8 @@ export default function KnowledgeManagement() {
     category: selectedCategory,
     tags: ""
   });
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
   // Fetch knowledge by category
@@ -76,9 +78,53 @@ export default function KnowledgeManagement() {
       queryClient.invalidateQueries({ queryKey: ["knowledge"] });
       setIsAddingNew(false);
       setFormData({ title: "", content: "", category: selectedCategory, tags: "" });
+      setUploadedFile(null);
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to add knowledge entry", variant: "destructive" });
+    }
+  });
+
+  // Document upload and analysis mutation
+  const uploadDocumentMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formDataUpload = new FormData();
+      formDataUpload.append('document', file);
+      
+      const response = await fetch('/api/knowledge-base/analyze-document', {
+        method: 'POST',
+        body: formDataUpload,
+        credentials: 'include'
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to analyze document');
+      }
+      
+      return response.json();
+    },
+    onSuccess: (data) => {
+      // Auto-fill form with extracted data
+      setFormData({
+        title: data.title,
+        content: data.content,
+        category: data.category,
+        tags: Array.isArray(data.tags) ? data.tags.join(', ') : ''
+      });
+      setSelectedCategory(data.category);
+      toast({ 
+        title: "Document Analyzed", 
+        description: `Extracted knowledge with ${data.confidence}% confidence. Review and edit before saving.` 
+      });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Analysis Failed", 
+        description: error.message || "Failed to analyze document", 
+        variant: "destructive" 
+      });
+      setUploadedFile(null);
     }
   });
 
@@ -89,6 +135,18 @@ export default function KnowledgeManagement() {
       return;
     }
     addKnowledgeMutation.mutate(formData);
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setUploadedFile(file);
+      uploadDocumentMutation.mutate(file);
+    }
+  };
+
+  const handleUploadClick = () => {
+    fileInputRef.current?.click();
   };
 
   const categoryInfo = categories.find(cat => cat.id === selectedCategory);
@@ -159,9 +217,64 @@ export default function KnowledgeManagement() {
               <Card>
                 <CardHeader>
                   <CardTitle>Add New {category.label} Entry</CardTitle>
+                  <CardDescription>
+                    Manually enter details or upload a document to auto-extract information
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <form onSubmit={handleSubmit} className="space-y-4">
+                    {/* Document Upload Section */}
+                    <div className="border-2 border-dashed rounded-lg p-4 bg-muted/50">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".txt,.md,.json,.pdf"
+                        onChange={handleFileSelect}
+                        className="hidden"
+                        data-testid="input-document-upload"
+                      />
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <FileText className="w-5 h-5 text-muted-foreground" />
+                          <div>
+                            <p className="text-sm font-medium">Upload Document</p>
+                            <p className="text-xs text-muted-foreground">
+                              {uploadedFile 
+                                ? `Selected: ${uploadedFile.name}` 
+                                : 'TXT, MD, JSON, or PDF (max 10MB)'}
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleUploadClick}
+                          disabled={uploadDocumentMutation.isPending}
+                          data-testid="button-upload-document"
+                        >
+                          {uploadDocumentMutation.isPending ? (
+                            <>
+                              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                              Analyzing...
+                            </>
+                          ) : (
+                            <>
+                              <Upload className="w-4 h-4 mr-2" />
+                              Choose File
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                      {uploadDocumentMutation.isPending && (
+                        <div className="mt-3 text-xs text-muted-foreground">
+                          AI is analyzing your document and extracting key information...
+                        </div>
+                      )}
+                    </div>
+
+                    <Separator className="my-4" />
+
                     <div className="space-y-2">
                       <Label htmlFor="title">Title *</Label>
                       <Input
