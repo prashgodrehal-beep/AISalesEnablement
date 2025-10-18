@@ -327,6 +327,64 @@ export class OpenAIService {
       throw new Error(`Failed to generate deal insights: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+
+  async analyzeKnowledgeDocument(documentContent: string): Promise<{
+    title: string;
+    content: string;
+    category: string;
+    tags: string[];
+    confidence: number;
+  }> {
+    try {
+      const prompt = `Analyze the following document and extract structured knowledge for our sales knowledge base.
+
+Available categories (choose the best match):
+- product_info: Product features, pricing, and benefits
+- customer_personas: Target customer profiles and pain points
+- sales_processes: Methodologies, frameworks, and best practices
+- objections: Common objections and response strategies
+- coaching_scenarios: Specific sales situations and guidance
+- case_studies: Success stories and customer examples
+- competitor_analysis: Competitive landscape and positioning
+
+Document Content:
+${documentContent.substring(0, 4000)}
+
+Provide a JSON response with:
+- title: A clear, descriptive title (max 100 characters)
+- content: The key information formatted for our knowledge base (preserve important details but make it concise)
+- category: The most appropriate category from the list above
+- tags: Array of 3-7 relevant searchable tags
+- confidence: Your confidence level (0-100) in the categorization`;
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-5",
+        messages: [
+          {
+            role: "system",
+            content: "You are an expert at analyzing sales and business documents. Extract key information and categorize it appropriately for a sales knowledge base. Be accurate and concise."
+          },
+          {
+            role: "user",
+            content: prompt
+          }
+        ],
+        response_format: { type: "json_object" },
+      });
+
+      const result = JSON.parse(response.choices[0].message.content || '{}');
+      
+      return {
+        title: result.title || 'Untitled Document',
+        content: result.content || documentContent.substring(0, 1000),
+        category: result.category || 'product_info',
+        tags: Array.isArray(result.tags) ? result.tags : ['general'],
+        confidence: result.confidence || 50
+      };
+    } catch (error) {
+      throw new Error(`Failed to analyze document: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
 }
 
 export const openaiService = new OpenAIService();

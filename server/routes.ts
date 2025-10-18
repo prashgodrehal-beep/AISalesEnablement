@@ -1068,6 +1068,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Upload and analyze document to extract knowledge
+  const knowledgeUpload = multer({ 
+    dest: 'uploads/temp',
+    limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+    fileFilter: (req, file, cb) => {
+      // Accept text-based files
+      const allowedMimeTypes = ['text/plain', 'text/markdown', 'application/json', 'application/pdf'];
+      const allowedExtensions = ['.txt', '.md', '.json', '.pdf'];
+      const ext = path.extname(file.originalname).toLowerCase();
+      
+      if (allowedMimeTypes.includes(file.mimetype) || allowedExtensions.includes(ext)) {
+        cb(null, true);
+      } else {
+        cb(new Error('Only text, markdown, JSON, and PDF files are allowed'));
+      }
+    }
+  });
+
+  app.post("/api/knowledge-base/analyze-document", isAuthenticated, knowledgeUpload.single('document'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ message: "No file uploaded" });
+      }
+
+      // Read file content
+      const fs = await import('fs/promises');
+      const fileContent = await fs.readFile(req.file.path, 'utf-8');
+      
+      // Analyze document using AI
+      const analysis = await openaiService.analyzeKnowledgeDocument(fileContent);
+      
+      // Clean up temp file
+      await fs.unlink(req.file.path);
+      
+      res.json({
+        ...analysis,
+        originalFilename: req.file.originalname
+      });
+    } catch (error) {
+      // Clean up temp file on error
+      if (req.file) {
+        const fs = await import('fs/promises');
+        await fs.unlink(req.file.path).catch(() => {});
+      }
+      res.status(500).json({ message: "Failed to analyze document", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
   // Get knowledge by category for training review
   app.get("/api/knowledge-base/category/:category", isAuthenticated, async (req, res) => {
     try {
