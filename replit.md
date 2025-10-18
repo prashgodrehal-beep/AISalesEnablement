@@ -10,6 +10,15 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+**2025-10-18**: Implemented AI-Powered Knowledge Management with Document Upload
+- **Document Upload Feature**: Added ability to upload TXT, MD, JSON, and PDF files (max 10MB) for automatic knowledge extraction
+- **AI Auto-Fill**: OpenAI GPT-4 analyzes uploaded documents and automatically extracts title, content, category, and relevant tags
+- **Database Fix**: Added missing `organization_id` column to knowledge_base table for multi-tenant support
+- **Cache Invalidation Fix**: Fixed query cache invalidation to properly refresh knowledge list after saving new entries
+- **Endpoints**: POST /api/knowledge-base/analyze-document for AI analysis, POST /api/knowledge-base/prompts for saving entries
+- **User Experience**: Users can now upload documents instead of manually typing, making knowledge management significantly faster and easier
+- **Testing**: Comprehensive e2e tests verify both manual entry and document upload workflows work correctly
+
 **2025-10-18**: Fixed stuck button issue when creating contacts and deals
 - **Issue**: Create button remained in "Creating..." state indefinitely, requiring page refresh to see created items
 - **Root Cause**: Backend was blocking HTTP response while generating AI insights via OpenAI, causing frontend to wait indefinitely

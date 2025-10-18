@@ -75,7 +75,7 @@ export default function KnowledgeManagement() {
     }).then(res => res.json()),
     onSuccess: () => {
       toast({ title: "Success", description: "Knowledge entry added successfully" });
-      queryClient.invalidateQueries({ queryKey: ["knowledge"] });
+      queryClient.invalidateQueries({ queryKey: ["knowledge", selectedCategory] });
       setIsAddingNew(false);
       setFormData({ title: "", content: "", category: selectedCategory, tags: "" });
       setUploadedFile(null);
