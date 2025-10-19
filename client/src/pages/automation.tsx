@@ -12,7 +12,18 @@ import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Clock, Mail, Upload, Bot, Plus, Save, Play, Pause, Settings, FileSpreadsheet, Calendar, Users, TrendingUp, Download, CheckCircle } from "lucide-react";
+import { Clock, Mail, Upload, Bot, Plus, Save, Play, Pause, Settings, FileSpreadsheet, Calendar, Users, TrendingUp, Download, CheckCircle, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 interface AutomationRule {
   id: string;
@@ -227,6 +238,18 @@ export default function Automation() {
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to upload pipeline", variant: "destructive" });
+    }
+  });
+
+  // Delete pipeline upload mutation
+  const deleteUploadMutation = useMutation({
+    mutationFn: (uploadId: string) => apiRequest("DELETE", `/api/automation/uploads/${uploadId}`),
+    onSuccess: () => {
+      toast({ title: "Success", description: "Upload deleted successfully" });
+      queryClient.invalidateQueries({ queryKey: ["/api/automation/uploads"] });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete upload", variant: "destructive" });
     }
   });
 
@@ -545,15 +568,46 @@ export default function Automation() {
                 <Card key={upload.id}>
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between">
-                      <div>
+                      <div className="flex-1">
                         <div className="font-medium">{upload.originalName}</div>
                         <div className="text-sm text-muted-foreground">
                           {upload.rowCount} rows • {new Date(upload.uploadedAt).toLocaleString()}
                         </div>
                       </div>
-                      <Badge variant={upload.status === "completed" ? "default" : upload.status === "error" ? "destructive" : "secondary"}>
-                        {upload.status}
-                      </Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge variant={upload.status === "completed" ? "default" : upload.status === "error" ? "destructive" : "secondary"}>
+                          {upload.status}
+                        </Badge>
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              data-testid={`button-delete-upload-${upload.id}`}
+                            >
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>Delete Upload</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                Are you sure you want to delete "{upload.originalName}"? This action cannot be undone.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={() => deleteUploadMutation.mutate(upload.id)}
+                                className="bg-destructive hover:bg-destructive/90"
+                                data-testid={`confirm-delete-upload-${upload.id}`}
+                              >
+                                Delete
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      </div>
                     </div>
                     {upload.errorMessage && (
                       <div className="mt-2 text-sm text-destructive">

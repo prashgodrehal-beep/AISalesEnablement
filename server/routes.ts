@@ -1328,6 +1328,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.delete("/api/automation/uploads/:id", isAuthenticated, async (req, res) => {
+    try {
+      const { organizationId } = await getUserContext(req);
+      await storage.deletePipelineUpload(req.params.id, organizationId);
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete pipeline upload", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
   // Scheduler management endpoints
   app.get("/api/automation/scheduler/status", isAuthenticated, async (req, res) => {
     try {

@@ -910,6 +910,15 @@ export class DatabaseStorage implements IStorage {
     return upload;
   }
 
+  async deletePipelineUpload(id: string, organizationId: string): Promise<void> {
+    await db
+      .delete(pipelineUploads)
+      .where(and(
+        eq(pipelineUploads.id, id),
+        eq(pipelineUploads.organizationId, organizationId)
+      ));
+  }
+
   // Deal Documents
   async getDealDocuments(dealId: string, organizationId: string): Promise<DealDocument[]> {
     return await db
