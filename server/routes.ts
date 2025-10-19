@@ -1383,11 +1383,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/users", isAuthenticated, async (req, res) => {
     try {
+      const organizationId = await getOrganizationId(req);
       const validatedData = upsertUserSchema.parse(req.body);
-      const user = await storage.createUser(validatedData);
+      const user = await storage.createUser({ ...validatedData, organizationId });
       res.status(201).json(user);
     } catch (error) {
       res.status(400).json({ message: "Invalid user data", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.patch("/api/users/:id", isAuthenticated, async (req, res) => {
+    try {
+      const user = await storage.updateUser(req.params.id, req.body);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      res.json(user);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update user", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.delete("/api/users/:id", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = await getOrganizationId(req);
+      const user = await storage.getUser(req.params.id);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      if (user.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      await storage.deleteUser(req.params.id);
+      res.json({ message: "User deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete user", error: error instanceof Error ? error.message : String(error) });
     }
   });
 

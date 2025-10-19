@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 import { Sidebar } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -9,8 +9,240 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { useMutation } from "@tanstack/react-query";
-import { Settings as SettingsIcon, User, Bell, Database, Shield, Palette, Upload } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { Settings as SettingsIcon, User, Bell, Database, Shield, Palette, Upload, Users, Trash2, Plus } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+
+interface TeamMember {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  role: string;
+  isActive: boolean;
+}
+
+function TeamManagement() {
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [newMember, setNewMember] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    role: "sales_rep"
+  });
+  const { toast} = useToast();
+
+  // Fetch team members
+  const { data: teamMembers, isLoading } = useQuery<TeamMember[]>({
+    queryKey: ["/api/users"],
+  });
+
+  // Add team member mutation
+  const addMemberMutation = useMutation({
+    mutationFn: (data: any) => apiRequest("POST", "/api/users", data).then(res => res.json()),
+    onSuccess: () => {
+      toast({ title: "Success", description: "Team member added successfully" });
+      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+      setIsAddDialogOpen(false);
+      setNewMember({ firstName: "", lastName: "", email: "", role: "sales_rep" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message || "Failed to add team member", variant: "destructive" });
+    }
+  });
+
+  // Delete team member mutation
+  const deleteMemberMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/users/${id}`).then(res => res.json()),
+    onSuccess: () => {
+      toast({ title: "Success", description: "Team member removed successfully" });
+      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to remove team member", variant: "destructive" });
+    }
+  });
+
+  const handleAddMember = () => {
+    if (!newMember.firstName || !newMember.lastName || !newMember.email) {
+      toast({ title: "Error", description: "Please fill in all required fields", variant: "destructive" });
+      return;
+    }
+    addMemberMutation.mutate(newMember);
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle>Team Members</CardTitle>
+            <CardDescription>Manage your sales team and assign roles</CardDescription>
+          </div>
+          <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+            <DialogTrigger asChild>
+              <Button data-testid="button-add-team-member">
+                <Plus className="h-4 w-4 mr-2" />
+                Add Member
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Add Team Member</DialogTitle>
+                <DialogDescription>
+                  Add a new member to your sales team
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="firstName">First Name *</Label>
+                    <Input
+                      id="firstName"
+                      value={newMember.firstName}
+                      onChange={(e) => setNewMember({ ...newMember, firstName: e.target.value })}
+                      placeholder="John"
+                      data-testid="input-member-first-name"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="lastName">Last Name *</Label>
+                    <Input
+                      id="lastName"
+                      value={newMember.lastName}
+                      onChange={(e) => setNewMember({ ...newMember, lastName: e.target.value })}
+                      placeholder="Doe"
+                      data-testid="input-member-last-name"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email *</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={newMember.email}
+                    onChange={(e) => setNewMember({ ...newMember, email: e.target.value })}
+                    placeholder="john@company.com"
+                    data-testid="input-member-email"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="role">Role</Label>
+                  <Select value={newMember.role} onValueChange={(value) => setNewMember({ ...newMember, role: value })}>
+                    <SelectTrigger data-testid="select-member-role">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="sales_rep">Sales Representative</SelectItem>
+                      <SelectItem value="sales_manager">Sales Manager</SelectItem>
+                      <SelectItem value="admin">Administrator</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setIsAddDialogOpen(false)} data-testid="button-cancel-add-member">
+                  Cancel
+                </Button>
+                <Button onClick={handleAddMember} disabled={addMemberMutation.isPending} data-testid="button-save-team-member">
+                  {addMemberMutation.isPending ? "Adding..." : "Add Member"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="text-center py-8 text-muted-foreground">Loading team members...</div>
+        ) : teamMembers && teamMembers.length > 0 ? (
+          <div className="space-y-4">
+            {teamMembers.map((member) => (
+              <div key={member.id} className="flex items-center justify-between p-4 border rounded-lg" data-testid={`team-member-${member.id}`}>
+                <div className="flex-1">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                      <User className="h-5 w-5 text-primary" />
+                    </div>
+                    <div>
+                      <p className="font-medium">{member.firstName} {member.lastName}</p>
+                      <p className="text-sm text-muted-foreground">{member.email}</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="text-sm">
+                    <span className="inline-block px-2 py-1 rounded-full bg-muted text-muted-foreground">
+                      {member.role === "sales_rep" ? "Sales Rep" : member.role === "sales_manager" ? "Manager" : "Admin"}
+                    </span>
+                  </div>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                        data-testid={`button-delete-member-${member.id}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Remove Team Member?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Are you sure you want to remove {member.firstName} {member.lastName} from your team? This action cannot be undone.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel data-testid="button-cancel-delete-member">Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={() => deleteMemberMutation.mutate(member.id)}
+                          disabled={deleteMemberMutation.isPending}
+                          className="bg-destructive hover:bg-destructive/90"
+                          data-testid="button-confirm-delete-member"
+                        >
+                          {deleteMemberMutation.isPending ? "Removing..." : "Remove"}
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-8">
+            <Users className="h-12 w-12 mx-auto mb-3 opacity-50 text-muted-foreground" />
+            <p className="text-muted-foreground">No team members yet.</p>
+            <p className="text-sm text-muted-foreground">Add your first team member to get started.</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function Settings() {
   const [notifications, setNotifications] = useState({
@@ -111,10 +343,14 @@ export default function Settings() {
         {/* Content */}
         <main className="flex-1 overflow-y-auto p-6 bg-muted/20">
           <Tabs defaultValue="profile" className="space-y-6">
-            <TabsList className="grid w-full grid-cols-5">
+            <TabsList className="grid w-full grid-cols-6">
               <TabsTrigger value="profile" data-testid="tab-profile">
                 <User className="h-4 w-4 mr-2" />
                 Profile
+              </TabsTrigger>
+              <TabsTrigger value="team" data-testid="tab-team">
+                <Users className="h-4 w-4 mr-2" />
+                Team
               </TabsTrigger>
               <TabsTrigger value="notifications" data-testid="tab-notifications">
                 <Bell className="h-4 w-4 mr-2" />
@@ -174,6 +410,11 @@ export default function Settings() {
                   </div>
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            {/* Team Management */}
+            <TabsContent value="team">
+              <TeamManagement />
             </TabsContent>
 
             {/* Notification Settings */}
