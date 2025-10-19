@@ -10,6 +10,18 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+**2025-10-19**: Implemented Team Management in Settings
+- **Team Management Tab**: Added new "Team" tab in Settings page for managing sales team members
+- **Add Team Members**: Created dialog-based form to add new team members with first name, last name, email, and role (Sales Representative, Sales Manager, or Administrator)
+- **Delete Team Members**: Implemented delete functionality with confirmation dialog showing member name before removal
+- **Backend Endpoints**: Created complete CRUD API for user management (GET, POST, PATCH, DELETE /api/users)
+- **Error Handling**: Added proper validation for duplicate emails with user-friendly error messages
+- **Real-time Updates**: Team list automatically refreshes after add/delete operations using React Query cache invalidation
+- **UI Components**: Team members displayed in cards with avatar, name, email, and role badge; empty state when no members exist
+- **Security**: All endpoints protected with authentication middleware and organization-level data isolation
+- **Files Changed**: server/routes.ts (user endpoints), server/storage.ts (deleteUser method), client/src/pages/settings.tsx (TeamManagement component)
+- **Testing**: Comprehensive e2e tests verify add/delete workflows with unique emails and proper error handling
+
 **2025-10-19**: Enhanced Knowledge Management - Added Excel Upload and Delete Functionality
 - **Excel File Support**: Extended document upload to accept Excel files (.xlsx, .xls) in addition to TXT, MD, JSON, and PDF
 - **Intelligent Excel Processing**: Backend extracts text from all Excel sheets, converts to CSV format, and sends to AI for analysis
