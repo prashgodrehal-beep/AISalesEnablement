@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Sidebar } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Settings as SettingsIcon, User, Bell, Database, Shield, Palette } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { Settings as SettingsIcon, User, Bell, Database, Shield, Palette, Upload } from "lucide-react";
 
 export default function Settings() {
   const [notifications, setNotifications] = useState({
@@ -28,12 +29,65 @@ export default function Settings() {
   });
 
   const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleSaveSettings = () => {
     toast({
       title: "Settings saved",
       description: "Your settings have been updated successfully.",
     });
+  };
+
+  const importPipelineMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('excelFile', file);
+      
+      const response = await fetch('/api/excel/import-pipeline', {
+        method: 'POST',
+        body: formData,
+        credentials: 'include'
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to import pipeline data');
+      }
+      
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({ 
+        title: "Import Successful", 
+        description: `Imported ${data.data.contactsImported || 0} contacts and ${data.data.dealsImported || 0} deals successfully!` 
+      });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Import Failed", 
+        description: error.message || "Failed to import pipeline data", 
+        variant: "destructive" 
+      });
+    }
+  });
+
+  const handleImportClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (!file.name.endsWith('.xlsx') && !file.name.endsWith('.xls')) {
+        toast({
+          title: "Invalid File",
+          description: "Please upload an Excel file (.xlsx or .xls)",
+          variant: "destructive"
+        });
+        return;
+      }
+      importPipelineMutation.mutate(file);
+    }
   };
 
   return (
@@ -307,10 +361,32 @@ export default function Settings() {
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-medium">Import Pipeline Data</p>
-                        <p className="text-sm text-muted-foreground">Upload Excel files with your pipeline data</p>
+                        <p className="text-sm text-muted-foreground">Upload Excel files with your contacts and deals</p>
                       </div>
-                      <Button data-testid="button-import-pipeline">Import Excel</Button>
+                      <div className="flex gap-2">
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept=".xlsx,.xls"
+                          onChange={handleFileChange}
+                          className="hidden"
+                          data-testid="input-file-upload"
+                        />
+                        <Button 
+                          onClick={handleImportClick}
+                          disabled={importPipelineMutation.isPending}
+                          data-testid="button-import-pipeline"
+                        >
+                          <Upload className="h-4 w-4 mr-2" />
+                          {importPipelineMutation.isPending ? "Importing..." : "Import Excel"}
+                        </Button>
+                      </div>
                     </div>
+                    {importPipelineMutation.isPending && (
+                      <div className="text-sm text-muted-foreground">
+                        Processing your Excel file... This may take a few moments.
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               </div>

@@ -10,6 +10,14 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+**2025-10-19**: Fixed Import Excel Button in Settings
+- **Issue**: Import Excel button in Settings > Data tab was not clickable or functional
+- **Root Cause**: Button had no onClick handler, no file input attached, and no upload functionality
+- **Solution**: Added complete file upload system with hidden file input, click handler, and mutation to process Excel files
+- **Improvements**: Added file validation (.xlsx/.xls only), loading state, success/error toasts, and better server-side error messages
+- **User Experience**: Users can now click Import Excel, select their pipeline file, and see import progress with detailed feedback
+- **Technical Details**: Added mutation calling POST /api/excel/import-pipeline with proper error handling and validation
+
 **2025-10-18**: Implemented AI-Powered Knowledge Management with Document Upload
 - **Document Upload Feature**: Added ability to upload TXT, MD, JSON, and PDF files (max 10MB) for automatic knowledge extraction
 - **AI Auto-Fill**: OpenAI GPT-4 analyzes uploaded documents and automatically extracts title, content, category, and relevant tags

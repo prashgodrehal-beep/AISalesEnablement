@@ -1640,13 +1640,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "No file uploaded" });
       }
 
+      console.log(`[EXCEL IMPORT] Processing file: ${req.file.originalname}, size: ${req.file.size} bytes`);
+
+      // Validate file size
+      if (req.file.size < 100) {
+        return res.status(400).json({ 
+          message: "Invalid Excel file", 
+          error: "File appears to be empty or corrupted. Please upload a valid Excel file (.xlsx or .xls)." 
+        });
+      }
+
       const { salesHeadEmail, createAutomationRules } = req.body;
 
       // Parse the Excel file
-      const parsedData = excelService.parseExcelFile(req.file.path);
+      let parsedData;
+      try {
+        parsedData = excelService.parseExcelFile(req.file.path);
+        console.log(`[EXCEL IMPORT] Parsed successfully: ${parsedData.statistics.validContacts} contacts, ${parsedData.statistics.validDeals} deals`);
+      } catch (parseError) {
+        console.error('[EXCEL IMPORT] Parse error:', parseError);
+        return res.status(400).json({
+          message: "Failed to parse Excel file",
+          error: parseError instanceof Error ? parseError.message : "Invalid Excel file format. Please ensure the file has 'Contacts' and/or 'Leads_Deals' sheets."
+        });
+      }
       
       // Import the data into the system
       const importResults = await excelService.importPipelineData(parsedData);
+      console.log(`[EXCEL IMPORT] Import completed: ${importResults.contactsImported} contacts, ${importResults.dealsImported} deals`);
       
       // Create default automation rules if requested
       let automationRules = [];
@@ -1676,6 +1697,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         data: parsedData.statistics
       });
     } catch (error) {
+      console.error('[EXCEL IMPORT] Error:', error);
       res.status(500).json({ 
         message: "Failed to import pipeline data", 
         error: error instanceof Error ? error.message : String(error) 
