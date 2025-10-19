@@ -51,6 +51,11 @@ export default function Pipeline() {
   });
   const { toast } = useToast();
 
+  // Fetch user preferences
+  const { data: user } = useQuery({
+    queryKey: ["/api/auth/user"],
+  });
+
   // Fetch deals
   const { data: deals, isLoading } = useQuery({
     queryKey: ["/api/deals"],
@@ -135,9 +140,10 @@ export default function Pipeline() {
 
   const formatCurrency = (value: string) => {
     const num = parseFloat(value);
+    const currency = user?.preferences?.currency || 'USD';
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
-      currency: 'USD',
+      currency: currency,
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     }).format(num);

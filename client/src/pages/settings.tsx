@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Sidebar } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -270,11 +270,45 @@ export default function Settings() {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Fetch user data including preferences
+  const { data: user } = useQuery({
+    queryKey: ["/api/auth/user"],
+  });
+
+  // Initialize preferences from user data
+  useEffect(() => {
+    if (user?.preferences) {
+      setPreferences({
+        theme: user.preferences.theme || "light",
+        timezone: user.preferences.timezone || "UTC",
+        dateFormat: user.preferences.dateFormat || "MM/dd/yyyy",
+        currency: user.preferences.currency || "USD",
+      });
+    }
+  }, [user]);
+
+  // Mutation to save preferences
+  const savePreferencesMutation = useMutation({
+    mutationFn: (prefs: typeof preferences) => 
+      apiRequest("PATCH", "/api/auth/user/preferences", { preferences: prefs }).then(res => res.json()),
+    onSuccess: () => {
+      toast({
+        title: "Settings saved",
+        description: "Your preferences have been updated successfully.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save preferences",
+        variant: "destructive"
+      });
+    }
+  });
+
   const handleSaveSettings = () => {
-    toast({
-      title: "Settings saved",
-      description: "Your settings have been updated successfully.",
-    });
+    savePreferencesMutation.mutate(preferences);
   };
 
   const importPipelineMutation = useMutation({

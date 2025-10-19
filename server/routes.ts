@@ -41,6 +41,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // User preferences endpoint
+  app.patch('/api/auth/user/preferences', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { preferences } = req.body;
+      
+      // Get current user
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      // Merge new preferences with existing ones
+      const updatedPreferences = {
+        ...user.preferences,
+        ...preferences
+      };
+      
+      // Update user with new preferences
+      const updatedUser = await storage.updateUser(userId, {
+        preferences: updatedPreferences,
+        updatedAt: new Date()
+      });
+      
+      res.json(updatedUser);
+    } catch (error) {
+      console.error("Error updating preferences:", error);
+      res.status(500).json({ message: "Failed to update preferences" });
+    }
+  });
+
   // Helper function to get organization ID from authenticated request
   async function getOrganizationId(req: any): Promise<string> {
     const userId = req.user.claims.sub;
@@ -185,9 +216,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Deals endpoints
   app.get("/api/deals", isAuthenticated, async (req, res) => {
     try {
-      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      const { organizationId, userId, isAdmin} = await getUserContext(req);
       const deals = await storage.getDeals(organizationId, isAdmin ? undefined : userId);
-      res.json(deals);
+      
+      // Populate contact information for each deal
+      const dealsWithContacts = await Promise.all(deals.map(async (deal) => {
+        if (deal.contactId) {
+          const contact = await storage.getContact(deal.contactId, organizationId);
+          return { ...deal, contact };
+        }
+        return deal;
+      }));
+      
+      res.json(dealsWithContacts);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch deals" });
     }
@@ -198,27 +239,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { organizationId, userId, isAdmin } = await getUserContext(req);
       const dealsByStage = await storage.getDealsByStage(organizationId, isAdmin ? undefined : userId);
       
-      // Calculate totals for each stage
+      // Populate contact information for deals in each stage
+      const populateDealsWithContacts = async (deals: any[]) => {
+        return await Promise.all(deals.map(async (deal) => {
+          if (deal.contactId) {
+            const contact = await storage.getContact(deal.contactId, organizationId);
+            return { ...deal, contact };
+          }
+          return deal;
+        }));
+      };
+      
+      // Calculate totals for each stage with contact information
       const pipelineData = {
         prospecting: {
           count: dealsByStage.prospecting?.length || 0,
           value: dealsByStage.prospecting?.reduce((sum, deal) => sum + parseFloat(deal.value), 0) || 0,
-          deals: dealsByStage.prospecting || []
+          deals: await populateDealsWithContacts(dealsByStage.prospecting || [])
         },
         qualification: {
           count: dealsByStage.qualification?.length || 0,
           value: dealsByStage.qualification?.reduce((sum, deal) => sum + parseFloat(deal.value), 0) || 0,
-          deals: dealsByStage.qualification || []
+          deals: await populateDealsWithContacts(dealsByStage.qualification || [])
         },
         proposal: {
           count: dealsByStage.proposal?.length || 0,
           value: dealsByStage.proposal?.reduce((sum, deal) => sum + parseFloat(deal.value), 0) || 0,
-          deals: dealsByStage.proposal || []
+          deals: await populateDealsWithContacts(dealsByStage.proposal || [])
         },
         negotiation: {
           count: dealsByStage.negotiation?.length || 0,
           value: dealsByStage.negotiation?.reduce((sum, deal) => sum + parseFloat(deal.value), 0) || 0,
-          deals: dealsByStage.negotiation || []
+          deals: await populateDealsWithContacts(dealsByStage.negotiation || [])
         }
       };
       
