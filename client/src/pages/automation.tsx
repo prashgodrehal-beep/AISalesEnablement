@@ -94,18 +94,45 @@ function ImportExcelPipeline() {
   return (
     <div className="space-y-6">
       <div className="border-2 border-blue-200 rounded-lg p-4 bg-blue-50 dark:bg-blue-950">
-        <div className="flex items-center gap-2 mb-2">
+        <div className="flex items-center gap-2 mb-3">
           <FileSpreadsheet className="w-5 h-5 text-blue-600" />
-          <span className="font-medium text-blue-900 dark:text-blue-100">Excel Import Format Requirements</span>
+          <span className="font-medium text-blue-900 dark:text-blue-100">Excel Import Format Guide</span>
         </div>
-        <p className="text-sm text-blue-700 dark:text-blue-300 mb-3">
-          Your Excel file should contain the following sheets and columns:
-        </p>
-        <div className="text-xs text-blue-600 dark:text-blue-400 space-y-1">
-          <div><strong>Contacts Sheet:</strong> Name, Email, Company, Phone, Status</div>
-          <div><strong>Deals Sheet:</strong> Title, Value, Stage, Contact Email, Assigned User</div>
-          <div><strong>Users Sheet:</strong> Name, Email, Role (optional)</div>
-          <div className="mt-2 text-blue-500">Upload your own Excel file using the section below</div>
+        
+        <div className="space-y-4 text-sm">
+          <div>
+            <p className="text-blue-700 dark:text-blue-300 font-medium mb-2">📋 Your Excel file should have one or both sheets:</p>
+            
+            <div className="bg-white dark:bg-gray-900 rounded p-3 mb-3">
+              <p className="font-semibold text-blue-900 dark:text-blue-100 mb-2">Sheet 1: "Contacts" (for customer/contact data)</p>
+              <div className="text-xs text-gray-700 dark:text-gray-300 space-y-1 ml-3">
+                <div>• <strong>ContactName</strong> - Full name of the contact</div>
+                <div>• <strong>Email</strong> - Contact's email address</div>
+                <div>• <strong>AccountName</strong> - Company/Account name</div>
+                <div>• <strong>Phone</strong> - Phone number (optional)</div>
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-gray-900 rounded p-3">
+              <p className="font-semibold text-blue-900 dark:text-blue-100 mb-2">Sheet 2: "Leads_Deals" (for deals/opportunities data)</p>
+              <div className="text-xs text-gray-700 dark:text-gray-300 space-y-1 ml-3">
+                <div>• <strong>DealName</strong> - Title of the deal</div>
+                <div>• <strong>DealValue</strong> - Deal amount (e.g., 50000)</div>
+                <div>• <strong>AccountName</strong> - Company name (links to contact)</div>
+                <div>• <strong>Stage</strong> - Deal stage (e.g., Prospecting, Negotiation)</div>
+                <div>• <strong>Owner</strong> - Assigned sales rep (optional)</div>
+                <div>• <strong>Probability</strong> - Win probability % (optional)</div>
+                <div>• <strong>ExpectedCloseDate</strong> - Expected close date (optional)</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-blue-100 dark:bg-blue-900 rounded p-2">
+            <p className="text-xs text-blue-800 dark:text-blue-200">
+              ℹ️ <strong>Note:</strong> Column names are flexible - the system automatically recognizes variations. 
+              Organization ID is handled automatically - you don't need to add it.
+            </p>
+          </div>
         </div>
       </div>
 
