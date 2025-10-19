@@ -10,6 +10,16 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+**2025-10-19**: Enhanced Knowledge Management - Added Excel Upload and Delete Functionality
+- **Excel File Support**: Extended document upload to accept Excel files (.xlsx, .xls) in addition to TXT, MD, JSON, and PDF
+- **Intelligent Excel Processing**: Backend extracts text from all Excel sheets, converts to CSV format, and sends to AI for analysis
+- **AI Analysis**: OpenAI GPT-4 analyzes Excel content and automatically categorizes it (product info, sales processes, customer personas, etc.)
+- **Delete Functionality**: Added delete button with confirmation dialog to each knowledge entry card
+- **Storage Integration**: Implemented `deleteKnowledgeEntry` method in storage layer with organization-level security
+- **User Experience**: Users can now upload structured data from Excel and easily remove outdated knowledge entries
+- **Files Changed**: server/routes.ts (analyze-document endpoint, DELETE endpoint), server/storage.ts (delete method), client/src/pages/knowledge-management.tsx
+- **Testing**: Comprehensive e2e tests verify Excel upload with AI analysis and delete workflow with confirmation dialog
+
 **2025-10-19**: Fixed Excel Import Feature - Data Now Saves Correctly
 - **Critical Issue**: Excel imports were parsing successfully but NO data was being saved to database (contacts/deals/uploads stayed empty)
 - **Root Cause**: Missing `organizationId` field when creating contacts and deals - database requires it but code wasn't providing it
