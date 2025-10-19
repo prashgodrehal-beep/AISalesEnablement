@@ -566,10 +566,15 @@ export default function Settings() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="UTC">UTC</SelectItem>
-                        <SelectItem value="EST">Eastern Time</SelectItem>
-                        <SelectItem value="PST">Pacific Time</SelectItem>
-                        <SelectItem value="CST">Central Time</SelectItem>
-                        <SelectItem value="IST">IST (Indian Standard Time)</SelectItem>
+                        <SelectItem value="America/New_York">Eastern Time (ET)</SelectItem>
+                        <SelectItem value="America/Chicago">Central Time (CT)</SelectItem>
+                        <SelectItem value="America/Denver">Mountain Time (MT)</SelectItem>
+                        <SelectItem value="America/Los_Angeles">Pacific Time (PT)</SelectItem>
+                        <SelectItem value="Asia/Kolkata">Indian Standard Time (IST)</SelectItem>
+                        <SelectItem value="Europe/London">London (GMT/BST)</SelectItem>
+                        <SelectItem value="Europe/Paris">Central European Time (CET)</SelectItem>
+                        <SelectItem value="Asia/Tokyo">Japan (JST)</SelectItem>
+                        <SelectItem value="Australia/Sydney">Australia (AEDT)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

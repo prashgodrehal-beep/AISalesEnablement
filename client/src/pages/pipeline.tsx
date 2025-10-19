@@ -151,7 +151,13 @@ export default function Pipeline() {
 
   const formatDate = (dateString?: string) => {
     if (!dateString) return "Not set";
-    return new Date(dateString).toLocaleDateString();
+    const timezone = user?.preferences?.timezone || 'UTC';
+    return new Date(dateString).toLocaleDateString('en-US', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
   };
 
   return (
