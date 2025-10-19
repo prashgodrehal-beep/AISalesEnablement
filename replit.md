@@ -32,9 +32,18 @@ Preferred communication style: Simple, everyday language.
 - **Files Changed**: server/routes.ts (analyze-document endpoint, DELETE endpoint), server/storage.ts (delete method), client/src/pages/knowledge-management.tsx
 - **Testing**: Comprehensive e2e tests verify Excel upload with AI analysis and delete workflow with confirmation dialog
 
+**2025-10-19**: Fixed Excel Sheet Name Recognition - Both "Deals" and "Leads_Deals" Now Supported
+- **Issue**: User uploaded Excel file with "Deals" sheet but code only recognized "Leads_Deals" - contacts imported but deals didn't
+- **Root Cause**: Hard-coded sheet name check for "Leads_Deals" only in parseExcelFile method
+- **Solution**: Updated Excel parser to accept BOTH "Deals" and "Leads_Deals" sheet names for maximum flexibility
+- **Documentation Update**: Enhanced Excel import guide in Automation page with clearer format instructions, exact column names, and explanation that Organization ID is automatic
+- **Files Changed**: server/services/excel.ts (parseExcelFile method), client/src/pages/automation.tsx (format guide)
+- **User Impact**: Excel files with either "Deals" or "Leads_Deals" sheet names now work seamlessly
+
 **2025-10-19**: Fixed Excel Import Feature - Data Now Saves Correctly
 - **Critical Issue**: Excel imports were parsing successfully but NO data was being saved to database (contacts/deals/uploads stayed empty)
 - **Root Cause**: Missing `organizationId` field when creating contacts and deals - database requires it but code wasn't providing it
+- **Database Fix**: Added missing `organization_id` column to pipeline_uploads table (was causing 500 errors on Automation uploads)
 - **Solution Implemented**:
   - Updated `excelService.importPipelineData()` to accept `organizationId` parameter
   - Modified all 3 import endpoints to pass organizationId from authenticated user

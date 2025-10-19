@@ -75,16 +75,18 @@ export class ExcelService {
         console.log(`Processed ${contactsData.contacts.length} contacts from Contacts sheet`);
       }
       
-      // Process Leads_Deals sheet if it exists
-      if (workbook.Sheets['Leads_Deals']) {
-        console.log('Processing Leads_Deals sheet...');
-        const dealsData = this.processDealsSheet(workbook.Sheets['Leads_Deals']);
+      // Process Deals sheet if it exists (check both "Deals" and "Leads_Deals")
+      const dealsSheet = workbook.Sheets['Deals'] || workbook.Sheets['Leads_Deals'];
+      if (dealsSheet) {
+        const sheetName = workbook.Sheets['Deals'] ? 'Deals' : 'Leads_Deals';
+        console.log(`Processing ${sheetName} sheet...`);
+        const dealsData = this.processDealsSheet(dealsSheet);
         deals.push(...dealsData.deals);
         dealsData.teamMembers.forEach(member => teamMembers.add(member));
         dealsData.stages.forEach(stage => stages.add(stage));
         dealsData.sources.forEach(source => sources.add(source));
         totalRows += dealsData.totalRows;
-        console.log(`Processed ${dealsData.deals.length} deals from Leads_Deals sheet`);
+        console.log(`Processed ${dealsData.deals.length} deals from ${sheetName} sheet`);
       }
       
       return {

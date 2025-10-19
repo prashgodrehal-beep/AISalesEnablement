@@ -114,7 +114,7 @@ function ImportExcelPipeline() {
             </div>
 
             <div className="bg-white dark:bg-gray-900 rounded p-3">
-              <p className="font-semibold text-blue-900 dark:text-blue-100 mb-2">Sheet 2: "Leads_Deals" (for deals/opportunities data)</p>
+              <p className="font-semibold text-blue-900 dark:text-blue-100 mb-2">Sheet 2: "Deals" or "Leads_Deals" (for deals/opportunities data)</p>
               <div className="text-xs text-gray-700 dark:text-gray-300 space-y-1 ml-3">
                 <div>• <strong>DealName</strong> - Title of the deal</div>
                 <div>• <strong>DealValue</strong> - Deal amount (e.g., 50000)</div>
