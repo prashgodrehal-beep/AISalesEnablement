@@ -245,7 +245,11 @@ export class ExcelService {
     
     if (isNaN(number)) return undefined;
     
-    return number > 1 ? number / 100 : number;
+    // Convert to integer percentage (0-100)
+    // If number is between 0-1 (e.g., 0.5), multiply by 100 to get 50
+    // If already > 1 (e.g., 75), use as is
+    const percentage = number > 1 ? Math.round(number) : Math.round(number * 100);
+    return Math.min(100, Math.max(0, percentage));
   }
   
   private normalizeStage(stage: string): string {
@@ -341,7 +345,7 @@ export class ExcelService {
               title: dealData.title,
               value: dealData.value,
               stage: dealData.stage,
-              probability: dealData.probability || 0.5,
+              probability: dealData.probability !== undefined ? dealData.probability : 50,
               expectedCloseDate: dealData.expectedCloseDate ? new Date(dealData.expectedCloseDate) : undefined,
               notes: dealData.notes
             });
