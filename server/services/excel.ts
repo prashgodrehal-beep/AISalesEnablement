@@ -58,6 +58,18 @@ export class ExcelService {
       const workbook = XLSX.read(buffer, { type: 'buffer' });
       console.log('Workbook parsed successfully. Sheets:', workbook.SheetNames);
       
+      // Validate Excel format
+      const hasContactsSheet = workbook.Sheets['Contacts'];
+      const hasDealsSheet = workbook.Sheets['Deals'] || workbook.Sheets['Leads_Deals'];
+      
+      if (!hasContactsSheet && !hasDealsSheet) {
+        throw new Error(
+          `Invalid Excel format: File must contain at least one of these sheets: "Contacts" or "Deals" (or "Leads_Deals"). ` +
+          `Found sheets: ${workbook.SheetNames.join(', ')}. ` +
+          `Please check the format guide in the Automation page.`
+        );
+      }
+      
       // Process multiple sheets: Contacts first, then Leads_Deals
       const contacts: any[] = [];
       const deals: any[] = [];
