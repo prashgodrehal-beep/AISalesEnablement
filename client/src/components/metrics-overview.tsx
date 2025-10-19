@@ -2,6 +2,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Heart, Users, Percent, DollarSign, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useQuery } from "@tanstack/react-query";
 
 interface MetricsProps {
   metrics?: {
@@ -15,6 +16,9 @@ interface MetricsProps {
 }
 
 export function MetricsOverview({ metrics, isLoading, onRefresh }: MetricsProps) {
+  const { data: user } = useQuery({
+    queryKey: ["/api/auth/user"],
+  });
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
@@ -51,10 +55,11 @@ export function MetricsOverview({ metrics, isLoading, onRefresh }: MetricsProps)
 
   const formatCurrency = (value: string) => {
     const num = parseFloat(value);
+    const currencySymbol = user?.currencySymbol || "$";
     if (num >= 1000) {
-      return `$${(num / 1000).toFixed(1)}k`;
+      return `${currencySymbol}${(num / 1000).toFixed(1)}k`;
     }
-    return `$${num.toFixed(0)}`;
+    return `${currencySymbol}${num.toFixed(0)}`;
   };
 
   return (
