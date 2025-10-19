@@ -220,7 +220,7 @@ export default function Pipeline() {
 
   const formatCurrency = (value: string) => {
     const num = parseFloat(value);
-    const currency = user?.preferences?.currency || 'USD';
+    const currency = user?.currency || 'USD';
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: currency,
@@ -231,7 +231,7 @@ export default function Pipeline() {
 
   const formatDate = (dateString?: string) => {
     if (!dateString) return "Not set";
-    const timezone = user?.preferences?.timezone || 'UTC';
+    const timezone = user?.timezone || 'UTC';
     return new Date(dateString).toLocaleDateString('en-US', {
       timeZone: timezone,
       year: 'numeric',
