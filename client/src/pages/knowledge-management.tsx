@@ -11,7 +11,18 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { BookOpen, Brain, Users, Lightbulb, MessageSquare, Award, Target, Plus, Save, Database, Upload, FileText, Loader2 } from "lucide-react";
+import { BookOpen, Brain, Users, Lightbulb, MessageSquare, Award, Target, Plus, Save, Database, Upload, FileText, Loader2, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 interface KnowledgeEntry {
   id: string;
@@ -82,6 +93,18 @@ export default function KnowledgeManagement() {
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to add knowledge entry", variant: "destructive" });
+    }
+  });
+
+  // Delete knowledge entry mutation
+  const deleteKnowledgeMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/knowledge-base/${id}`).then(res => res.json()),
+    onSuccess: () => {
+      toast({ title: "Success", description: "Knowledge entry deleted successfully" });
+      queryClient.invalidateQueries({ queryKey: ["knowledge", selectedCategory] });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete knowledge entry", variant: "destructive" });
     }
   });
 
@@ -228,7 +251,7 @@ export default function KnowledgeManagement() {
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept=".txt,.md,.json,.pdf"
+                        accept=".txt,.md,.json,.pdf,.xls,.xlsx"
                         onChange={handleFileSelect}
                         className="hidden"
                         data-testid="input-document-upload"
@@ -241,7 +264,7 @@ export default function KnowledgeManagement() {
                             <p className="text-xs text-muted-foreground">
                               {uploadedFile 
                                 ? `Selected: ${uploadedFile.name}` 
-                                : 'TXT, MD, JSON, or PDF (max 10MB)'}
+                                : 'TXT, MD, JSON, PDF, or Excel (max 10MB)'}
                             </p>
                           </div>
                         </div>
@@ -354,9 +377,42 @@ export default function KnowledgeManagement() {
                             ))}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                          <span>v{entry.version}</span>
-                          {entry.isActive && <Badge variant="outline">Active</Badge>}
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                            <span>v{entry.version}</span>
+                            {entry.isActive && <Badge variant="outline">Active</Badge>}
+                          </div>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                                data-testid={`button-delete-knowledge-${entry.id}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Delete Knowledge Entry?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  Are you sure you want to delete "{entry.title}"? This action cannot be undone.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                  onClick={() => deleteKnowledgeMutation.mutate(entry.id)}
+                                  disabled={deleteKnowledgeMutation.isPending}
+                                  className="bg-destructive hover:bg-destructive/90"
+                                  data-testid="button-confirm-delete"
+                                >
+                                  {deleteKnowledgeMutation.isPending ? "Deleting..." : "Delete"}
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
                         </div>
                       </div>
                     </CardHeader>
