@@ -19,6 +19,10 @@ const stageLabels: Record<string, string> = {
 };
 
 export function SalesPipeline() {
+  const { data: user } = useQuery({
+    queryKey: ["/api/auth/user"],
+  });
+
   const { data: pipelineData, isLoading } = useQuery({
     queryKey: ["/api/deals/by-stage"],
   });
@@ -54,10 +58,11 @@ export function SalesPipeline() {
   }
 
   const formatCurrency = (value: number) => {
+    const currencySymbol = user?.currencySymbol || "$";
     if (value >= 1000) {
-      return `$${(value / 1000).toFixed(0)}k`;
+      return `${currencySymbol}${(value / 1000).toFixed(0)}k`;
     }
-    return `$${value.toFixed(0)}`;
+    return `${currencySymbol}${value.toFixed(0)}`;
   };
 
   return (
