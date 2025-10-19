@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Plus, DollarSign, Calendar, User, TrendingUp, Filter, FileText, Clock, AlertCircle, CheckCircle } from "lucide-react";
+import { Plus, DollarSign, Calendar, User, TrendingUp, Filter, FileText, Clock, AlertCircle, CheckCircle, Pencil } from "lucide-react";
 import { DealDetailDialog } from "@/components/DealDetailDialog";
 
 interface Deal {
@@ -66,12 +66,19 @@ const getDealStatus = (expectedCloseDate?: string): { status: 'on-track' | 'dela
 export default function Pipeline() {
   const [selectedStage, setSelectedStage] = useState("all");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [selectedDeal, setSelectedDeal] = useState<{ id: string; title: string } | null>(null);
+  const [editingDeal, setEditingDeal] = useState<Deal | null>(null);
   const [formData, setFormData] = useState({
     title: "",
     value: "",
     stage: "prospecting",
     contactId: "",
+    probability: 50,
+    expectedCloseDate: ""
+  });
+  const [editFormData, setEditFormData] = useState({
+    value: "",
     probability: 50,
     expectedCloseDate: ""
   });
@@ -138,6 +145,30 @@ export default function Pipeline() {
     }
   });
 
+  // Update deal mutation (for editing value, probability, close date)
+  const updateDealMutation = useMutation({
+    mutationFn: async ({ dealId, updates }: { dealId: string; updates: any }) => {
+      const response = await apiRequest("PUT", `/api/deals/${dealId}`, updates);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/deals"] });
+      setIsEditDialogOpen(false);
+      setEditingDeal(null);
+      toast({
+        title: "Success",
+        description: "Deal updated successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update deal",
+        variant: "destructive",
+      });
+    }
+  });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const dealData = {
@@ -154,6 +185,29 @@ export default function Pipeline() {
 
   const handleStageChange = (dealId: string, newStage: string) => {
     updateDealStageMutation.mutate({ dealId, stage: newStage });
+  };
+
+  const handleEditDeal = (deal: Deal) => {
+    setEditingDeal(deal);
+    setEditFormData({
+      value: deal.value,
+      probability: deal.probability,
+      expectedCloseDate: deal.expectedCloseDate ? new Date(deal.expectedCloseDate).toISOString().split('T')[0] : ""
+    });
+    setIsEditDialogOpen(true);
+  };
+
+  const handleUpdateDeal = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDeal) return;
+    
+    const updates = {
+      value: String(editFormData.value),
+      probability: editFormData.probability,
+      expectedCloseDate: editFormData.expectedCloseDate || undefined
+    };
+    
+    updateDealMutation.mutate({ dealId: editingDeal.id, updates });
   };
 
   const filteredDeals = Array.isArray(deals) ? deals.filter((deal: Deal) => 
@@ -372,10 +426,21 @@ export default function Pipeline() {
                   <Card key={deal.id} data-testid={`card-deal-${deal.id}`}>
                     <CardHeader>
                       <div className="flex items-start justify-between">
-                        <div>
-                          <CardTitle className="text-lg" data-testid={`text-deal-title-${deal.id}`}>
-                            {deal.title}
-                          </CardTitle>
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <CardTitle className="text-lg" data-testid={`text-deal-title-${deal.id}`}>
+                              {deal.title}
+                            </CardTitle>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 w-6 p-0"
+                              onClick={() => handleEditDeal(deal)}
+                              data-testid={`button-edit-deal-${deal.id}`}
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </Button>
+                          </div>
                           <p className="text-sm text-muted-foreground" data-testid={`text-deal-contact-${deal.id}`}>
                             {deal.contact?.name || 'Unknown Contact'} - {deal.contact?.company || 'Unknown Company'}
                           </p>
@@ -501,6 +566,59 @@ export default function Pipeline() {
           onOpenChange={(open) => !open && setSelectedDeal(null)}
         />
       )}
+
+      {/* Edit Deal Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Deal: {editingDeal?.title}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleUpdateDeal} className="space-y-4">
+            <div>
+              <Label htmlFor="edit-value">Deal Value</Label>
+              <Input
+                id="edit-value"
+                type="number"
+                value={editFormData.value}
+                onChange={(e) => setEditFormData({ ...editFormData, value: e.target.value })}
+                placeholder="10000"
+                required
+                data-testid="input-edit-deal-value"
+              />
+            </div>
+            <div>
+              <Label htmlFor="edit-probability">Probability (%)</Label>
+              <Input
+                id="edit-probability"
+                type="number"
+                min="0"
+                max="100"
+                value={editFormData.probability}
+                onChange={(e) => setEditFormData({ ...editFormData, probability: parseInt(e.target.value) })}
+                data-testid="input-edit-deal-probability"
+              />
+            </div>
+            <div>
+              <Label htmlFor="edit-expectedCloseDate">Expected Close Date</Label>
+              <Input
+                id="edit-expectedCloseDate"
+                type="date"
+                value={editFormData.expectedCloseDate}
+                onChange={(e) => setEditFormData({ ...editFormData, expectedCloseDate: e.target.value })}
+                data-testid="input-edit-deal-close-date"
+              />
+            </div>
+            <Button 
+              type="submit" 
+              className="w-full" 
+              disabled={updateDealMutation.isPending}
+              data-testid="button-save-edit-deal"
+            >
+              {updateDealMutation.isPending ? "Saving..." : "Save Changes"}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
