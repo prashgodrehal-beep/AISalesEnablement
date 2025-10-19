@@ -259,7 +259,7 @@ export class ExcelService {
     return 'prospecting';
   }
   
-  async importPipelineData(parsedData: ParsedPipelineData): Promise<{
+  async importPipelineData(parsedData: ParsedPipelineData, organizationId: string): Promise<{
     importedContacts: number;
     importedDeals: number;
     createdTeamMembers: string[];
@@ -270,6 +270,8 @@ export class ExcelService {
       createdTeamMembers: [] as string[]
     };
     
+    console.log(`[Excel Import] Starting import for organization ${organizationId}`);
+    
     try {
       // Import contacts first
       for (const contactData of parsedData.contacts) {
@@ -279,6 +281,7 @@ export class ExcelService {
           
           if (!exists) {
             await storage.createContact({
+              organizationId,
               name: contactData.name,
               email: contactData.email,
               company: contactData.company,
@@ -290,6 +293,9 @@ export class ExcelService {
               }
             });
             results.importedContacts++;
+            console.log(`[Excel Import] Created contact: ${contactData.email}`);
+          } else {
+            console.log(`[Excel Import] Contact already exists: ${contactData.email}`);
           }
         } catch (error) {
           console.error(`Failed to import contact ${contactData.email}:`, error);
@@ -306,6 +312,7 @@ export class ExcelService {
           // If no contact found, create one from deal data
           if (!contact && dealData.contactEmail) {
             const newContact = await storage.createContact({
+              organizationId,
               name: dealData.contactEmail.split('@')[0].replace(/[._]/g, ' '),
               email: dealData.contactEmail,
               company: (dealData as any).accountName || 'Unknown Company',
@@ -315,10 +322,12 @@ export class ExcelService {
             });
             contact = newContact;
             results.importedContacts++;
+            console.log(`[Excel Import] Created contact from deal: ${dealData.contactEmail}`);
           }
           
           if (contact) {
             await storage.createDeal({
+              organizationId,
               contactId: contact.id,
               title: dealData.title,
               value: dealData.value,
@@ -328,6 +337,7 @@ export class ExcelService {
               notes: dealData.notes
             });
             results.importedDeals++;
+            console.log(`[Excel Import] Created deal: ${dealData.title}`);
           }
         } catch (error) {
           console.error(`Failed to import deal ${dealData.title}:`, error);

@@ -1229,40 +1229,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
     limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
   });
 
-  app.post("/api/automation/upload-pipeline", upload.single('file'), async (req, res) => {
+  app.post("/api/automation/upload-pipeline", isAuthenticated, upload.single('file'), async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ message: "No file uploaded" });
       }
 
-      // Note: Pipeline uploads may need organizationId filtering in the future
+      const organizationId = await getOrganizationId(req);
+      
+      // Create upload record first
       const uploadRecord = await storage.createPipelineUpload({
+        organizationId,
         filename: req.file.filename,
         originalName: req.file.originalname,
-        rowCount: 0, // Will be updated after processing
+        rowCount: 0,
         status: "processing",
-        uploadedBy: "system" // In real app, get from authenticated user
+        uploadedBy: "system"
       });
 
-      // Simulate processing (in real app, this would parse the Excel file)
-      setTimeout(async () => {
-        try {
-          // Simulate successful processing
-          await storage.updatePipelineUpload(uploadRecord.id, {
-            status: "completed",
-            rowCount: Math.floor(Math.random() * 100) + 10, // Simulate row count
-            processedAt: new Date()
-          });
-        } catch (error) {
-          await storage.updatePipelineUpload(uploadRecord.id, {
-            status: "error",
-            errorMessage: "Failed to process file",
-            processedAt: new Date()
-          });
-        }
-      }, 2000);
-
-      res.status(201).json({ message: "File uploaded successfully", upload: uploadRecord });
+      // Actually process the Excel file
+      try {
+        const parsedData = excelService.parseExcelFile(req.file.path);
+        const importResults = await excelService.importPipelineData(parsedData, organizationId);
+        
+        // Update upload record with success
+        await storage.updatePipelineUpload(uploadRecord.id, {
+          status: "completed",
+          rowCount: parsedData.statistics.totalRows,
+          processedAt: new Date()
+        });
+        
+        res.status(201).json({ 
+          message: "File uploaded and imported successfully", 
+          upload: uploadRecord,
+          import: importResults 
+        });
+      } catch (error) {
+        // Update upload record with error
+        await storage.updatePipelineUpload(uploadRecord.id, {
+          status: "error",
+          errorMessage: error instanceof Error ? error.message : String(error),
+          processedAt: new Date()
+        });
+        
+        throw error;
+      }
     } catch (error) {
       res.status(500).json({ message: "Failed to upload file", error: error instanceof Error ? error.message : String(error) });
     }
@@ -1665,9 +1676,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
       
+      // Get organization ID from authenticated user
+      const organizationId = await getOrganizationId(req);
+      
       // Import the data into the system
-      const importResults = await excelService.importPipelineData(parsedData);
-      console.log(`[EXCEL IMPORT] Import completed: ${importResults.contactsImported} contacts, ${importResults.dealsImported} deals`);
+      const importResults = await excelService.importPipelineData(parsedData, organizationId);
+      console.log(`[EXCEL IMPORT] Import completed: ${importResults.importedContacts} contacts, ${importResults.importedDeals} deals`);
       
       // Create default automation rules if requested
       let automationRules = [];
@@ -1718,8 +1732,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Parse the Excel file
       const parsedData = excelService.parseExcelFile(filePath);
       
+      // Get organization ID from authenticated user
+      const organizationId = await getOrganizationId(req);
+      
       // Import the data into the system
-      const importResults = await excelService.importPipelineData(parsedData);
+      const importResults = await excelService.importPipelineData(parsedData, organizationId);
       
       // Create default automation rules if requested
       let automationRules = [];

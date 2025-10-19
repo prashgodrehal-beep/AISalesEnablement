@@ -10,13 +10,23 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+**2025-10-19**: Fixed Excel Import Feature - Data Now Saves Correctly
+- **Critical Issue**: Excel imports were parsing successfully but NO data was being saved to database (contacts/deals/uploads stayed empty)
+- **Root Cause**: Missing `organizationId` field when creating contacts and deals - database requires it but code wasn't providing it
+- **Solution Implemented**:
+  - Updated `excelService.importPipelineData()` to accept `organizationId` parameter
+  - Modified all 3 import endpoints to pass organizationId from authenticated user
+  - Updated storage interface signatures for `createContact` and `createDeal` to require organizationId
+  - Fixed Automation upload endpoint (was missing authentication middleware and actual import logic)
+  - Added comprehensive logging to track import progress
+- **Files Changed**: server/services/excel.ts, server/routes.ts (3 endpoints), server/storage.ts
+- **User Impact**: Excel imports now ACTUALLY WORK - contacts and deals appear in the system immediately after upload
+- **Both Upload Locations Fixed**: Settings (simple import) and Automation (advanced with history) both now functional
+
 **2025-10-19**: Fixed Import Excel Button in Settings
-- **Issue**: Import Excel button in Settings > Data tab was not clickable or functional
-- **Root Cause**: Button had no onClick handler, no file input attached, and no upload functionality
-- **Solution**: Added complete file upload system with hidden file input, click handler, and mutation to process Excel files
-- **Improvements**: Added file validation (.xlsx/.xls only), loading state, success/error toasts, and better server-side error messages
-- **User Experience**: Users can now click Import Excel, select their pipeline file, and see import progress with detailed feedback
-- **Technical Details**: Added mutation calling POST /api/excel/import-pipeline with proper error handling and validation
+- **Issue**: Import Excel button in Settings > Data tab was not clickable or functional  
+- **Solution**: Added complete file upload system with hidden file input, click handler, and mutation
+- **Improvements**: File validation (.xlsx/.xls only), loading state, success/error toasts
 
 **2025-10-18**: Implemented AI-Powered Knowledge Management with Document Upload
 - **Document Upload Feature**: Added ability to upload TXT, MD, JSON, and PDF files (max 10MB) for automatic knowledge extraction

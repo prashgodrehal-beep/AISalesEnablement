@@ -66,7 +66,7 @@ export interface IStorage {
   // Contacts
   getContacts(organizationId: string, assignedUserId?: string): Promise<Contact[]>;
   getContact(id: string, organizationId: string): Promise<Contact | undefined>;
-  createContact(contact: InsertContact): Promise<Contact>;
+  createContact(contact: InsertContact & { organizationId: string }): Promise<Contact>;
   updateContact(id: string, contact: Partial<Contact>, organizationId: string): Promise<Contact | undefined>;
   deleteContact(id: string, organizationId: string): Promise<void>;
   getTopScoredContacts(organizationId: string, limit?: number, assignedUserId?: string): Promise<Contact[]>;
@@ -74,7 +74,7 @@ export interface IStorage {
   // Deals
   getDeals(organizationId: string, assignedUserId?: string): Promise<Deal[]>;
   getDeal(id: string, organizationId: string): Promise<Deal | undefined>;
-  createDeal(deal: InsertDeal): Promise<Deal>;
+  createDeal(deal: InsertDeal & { organizationId: string }): Promise<Deal>;
   updateDeal(id: string, deal: Partial<Deal>, organizationId: string): Promise<Deal | undefined>;
   getDealsByStage(organizationId: string, assignedUserId?: string): Promise<Record<string, Deal[]>>;
   getDealsByContact(contactId: string, organizationId: string): Promise<Deal[]>;
@@ -186,7 +186,7 @@ export class DatabaseStorage implements IStorage {
     return contact || undefined;
   }
 
-  async createContact(insertContact: InsertContact): Promise<Contact> {
+  async createContact(insertContact: InsertContact & { organizationId: string }): Promise<Contact> {
     const [contact] = await db
       .insert(contacts)
       .values(insertContact)
@@ -239,7 +239,7 @@ export class DatabaseStorage implements IStorage {
     return deal || undefined;
   }
 
-  async createDeal(insertDeal: InsertDeal): Promise<Deal> {
+  async createDeal(insertDeal: InsertDeal & { organizationId: string }): Promise<Deal> {
     const [deal] = await db
       .insert(deals)
       .values(insertDeal)
