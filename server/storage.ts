@@ -143,6 +143,7 @@ export interface IStorage {
   getKnowledgeBase(organizationId: string): Promise<KnowledgeBase[]>;
   searchKnowledge(query: string, organizationId: string, category?: string): Promise<KnowledgeBase[]>;
   createKnowledgeEntry(entry: InsertKnowledgeBase): Promise<KnowledgeBase>;
+  deleteKnowledgeEntry(id: string, organizationId: string): Promise<void>;
   
   // Daily Briefings
   getLatestBriefings(userId: string, organizationId: string, limit?: number): Promise<DailyBriefing[]>;
@@ -754,6 +755,15 @@ export class DatabaseStorage implements IStorage {
       .values(insertEntry)
       .returning();
     return entry;
+  }
+
+  async deleteKnowledgeEntry(id: string, organizationId: string): Promise<void> {
+    await db
+      .delete(knowledgeBase)
+      .where(and(
+        eq(knowledgeBase.id, id),
+        eq(knowledgeBase.organizationId, organizationId)
+      ));
   }
 
   // Daily Briefings

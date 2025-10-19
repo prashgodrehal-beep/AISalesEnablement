@@ -1077,15 +1077,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     dest: 'uploads/temp',
     limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
     fileFilter: (req, file, cb) => {
-      // Accept text-based files
-      const allowedMimeTypes = ['text/plain', 'text/markdown', 'application/json', 'application/pdf'];
-      const allowedExtensions = ['.txt', '.md', '.json', '.pdf'];
+      // Accept text-based files and Excel files
+      const allowedMimeTypes = [
+        'text/plain', 
+        'text/markdown', 
+        'application/json', 
+        'application/pdf',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      ];
+      const allowedExtensions = ['.txt', '.md', '.json', '.pdf', '.xls', '.xlsx'];
       const ext = path.extname(file.originalname).toLowerCase();
       
       if (allowedMimeTypes.includes(file.mimetype) || allowedExtensions.includes(ext)) {
         cb(null, true);
       } else {
-        cb(new Error('Only text, markdown, JSON, and PDF files are allowed'));
+        cb(new Error('Only text, markdown, JSON, PDF, and Excel files are allowed'));
       }
     }
   });
@@ -1096,9 +1103,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "No file uploaded" });
       }
 
-      // Read file content
       const fs = await import('fs/promises');
-      const fileContent = await fs.readFile(req.file.path, 'utf-8');
+      let fileContent: string;
+      
+      // Check if file is Excel
+      const ext = path.extname(req.file.originalname).toLowerCase();
+      if (ext === '.xlsx' || ext === '.xls') {
+        // Parse Excel file and extract text from all sheets
+        const XLSX = await import('xlsx');
+        const buffer = await fs.readFile(req.file.path);
+        const workbook = XLSX.read(buffer, { type: 'buffer' });
+        
+        // Extract text from all sheets
+        let excelText = '';
+        workbook.SheetNames.forEach(sheetName => {
+          const worksheet = workbook.Sheets[sheetName];
+          const csvContent = XLSX.utils.sheet_to_csv(worksheet);
+          excelText += `\n\n=== Sheet: ${sheetName} ===\n${csvContent}`;
+        });
+        
+        fileContent = excelText;
+      } else {
+        // Read as text file
+        fileContent = await fs.readFile(req.file.path, 'utf-8');
+      }
       
       // Analyze document using AI
       const analysis = await openaiService.analyzeKnowledgeDocument(fileContent);
@@ -1128,6 +1156,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(knowledge);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch knowledge", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Delete knowledge entry
+  app.delete("/api/knowledge-base/:id", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = await getOrganizationId(req);
+      await storage.deleteKnowledgeEntry(req.params.id, organizationId);
+      res.json({ message: "Knowledge entry deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete knowledge entry", error: error instanceof Error ? error.message : String(error) });
     }
   });
 
