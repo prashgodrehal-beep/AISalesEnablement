@@ -11,6 +11,11 @@ import { useState } from "react";
 export default function Reports() {
   const [timeRange, setTimeRange] = useState("30");
 
+  // Fetch user preferences
+  const { data: user } = useQuery({
+    queryKey: ["/api/auth/user"],
+  });
+
   // Fetch metrics
   const { data: metrics, isLoading: metricsLoading } = useQuery({
     queryKey: ["/api/metrics"],
@@ -22,9 +27,10 @@ export default function Reports() {
   });
 
   const formatCurrency = (value: number) => {
+    const currencyCode = user?.currency || 'USD';
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
-      currency: 'USD',
+      currency: currencyCode,
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     }).format(value);
