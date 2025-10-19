@@ -535,6 +535,7 @@ export default function Settings() {
                         <SelectItem value="EST">Eastern Time</SelectItem>
                         <SelectItem value="PST">Pacific Time</SelectItem>
                         <SelectItem value="CST">Central Time</SelectItem>
+                        <SelectItem value="IST">IST (Indian Standard Time)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -562,6 +563,7 @@ export default function Settings() {
                         <SelectItem value="EUR">EUR (€)</SelectItem>
                         <SelectItem value="GBP">GBP (£)</SelectItem>
                         <SelectItem value="JPY">JPY (¥)</SelectItem>
+                        <SelectItem value="INR">INR (₹)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
