@@ -170,24 +170,31 @@ export class ExcelService {
       
       // Capture team members and metadata
       if (deal.source) sources.add(deal.source);
-      if (deal.owner) teamMembers.add(deal.owner);
+      if (deal.owner || deal.assigneduser) teamMembers.add(deal.owner || deal.assigneduser);
       if (deal.stage) stages.add(deal.stage);
       
+      // Accept multiple naming conventions for deal fields
+      const dealTitle = deal.dealname || deal.title;
+      const dealValue = deal.dealvalue || deal.value;
+      const accountName = deal.accountname;
+      const dealProbability = deal.probability || deal.probabality;
+      const contactEmail = deal.contactemail;
+      
       // Create deal if we have essential fields
-      if (deal.dealname && deal.dealvalue && deal.accountname) {
-        // Create a synthetic contact email from account name for linking
-        const contactEmail = this.generateEmailFromName(deal.accountname);
+      if (dealTitle && dealValue && accountName) {
+        // Use provided contact email or generate from account name
+        const finalContactEmail = contactEmail || this.generateEmailFromName(accountName);
         
         deals.push({
-          title: deal.dealname,
-          value: this.parseValue(deal.dealvalue).toString(),
+          title: dealTitle,
+          value: this.parseValue(dealValue).toString(),
           stage: this.normalizeStage(deal.stage || 'prospecting'),
-          probability: this.parseProbability(deal.probability),
-          expectedCloseDate: this.parseDate(deal.expectedclosedate),
+          probability: this.parseProbability(dealProbability),
+          expectedCloseDate: this.parseDate(deal.expectedclosedate || deal.expectedclosuredate),
           notes: deal.notes,
-          contactEmail: contactEmail,
-          accountName: deal.accountname,
-          owner: deal.owner
+          contactEmail: finalContactEmail,
+          accountName: accountName,
+          owner: deal.owner || deal.assigneduser
         });
       }
     }
