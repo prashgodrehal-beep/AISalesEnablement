@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Plus, DollarSign, Calendar, User, TrendingUp, Filter, FileText } from "lucide-react";
+import { Plus, DollarSign, Calendar, User, TrendingUp, Filter, FileText, Clock, AlertCircle, CheckCircle } from "lucide-react";
 import { DealDetailDialog } from "@/components/DealDetailDialog";
 
 interface Deal {
@@ -21,6 +21,7 @@ interface Deal {
   stage: string;
   probability: number;
   expectedCloseDate?: string;
+  createdAt: string;
   contact: {
     name: string;
     email: string;
@@ -36,6 +37,31 @@ const stages = [
   { id: "closed_won", label: "Closed Won", color: "bg-green-100 text-green-800" },
   { id: "closed_lost", label: "Closed Lost", color: "bg-red-100 text-red-800" }
 ];
+
+// Helper function to calculate days running
+const calculateDaysRunning = (createdAt: string): number => {
+  const created = new Date(createdAt);
+  const now = new Date();
+  const diffTime = Math.abs(now.getTime() - created.getTime());
+  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  return diffDays;
+};
+
+// Helper function to determine deal status
+const getDealStatus = (expectedCloseDate?: string): { status: 'on-track' | 'delayed' | 'no-date'; color: string; text: string } => {
+  if (!expectedCloseDate) {
+    return { status: 'no-date', color: 'text-gray-500', text: 'No date set' };
+  }
+  
+  const closeDate = new Date(expectedCloseDate);
+  const now = new Date();
+  
+  if (closeDate < now) {
+    return { status: 'delayed', color: 'text-red-600', text: 'Delayed' };
+  }
+  
+  return { status: 'on-track', color: 'text-green-600', text: 'On track' };
+};
 
 export default function Pipeline() {
   const [selectedStage, setSelectedStage] = useState("all");
@@ -374,16 +400,51 @@ export default function Pipeline() {
                           </span>
                         </div>
                         <div className="flex items-center text-sm text-muted-foreground">
-                          <Calendar className="h-4 w-4 mr-2" />
-                          <span data-testid={`text-deal-close-date-${deal.id}`}>
-                            {formatDate(deal.expectedCloseDate)}
-                          </span>
-                        </div>
-                        <div className="flex items-center text-sm text-muted-foreground">
                           <User className="h-4 w-4 mr-2" />
                           <span data-testid={`text-deal-contact-email-${deal.id}`}>
                             {deal.contact?.email || 'no-email@unknown.com'}
                           </span>
+                        </div>
+                      </div>
+
+                      {/* Deal Timeline & Status */}
+                      <div className="mt-3 p-3 bg-muted/50 rounded-lg space-y-2">
+                        <div className="flex items-center justify-between text-sm">
+                          <div className="flex items-center">
+                            <Clock className="h-4 w-4 mr-2 text-blue-600" />
+                            <span className="font-medium" data-testid={`text-days-running-${deal.id}`}>
+                              {calculateDaysRunning(deal.createdAt)} days running
+                            </span>
+                          </div>
+                        </div>
+                        
+                        <div className="flex items-center justify-between text-sm">
+                          <div className="flex items-center">
+                            <Calendar className="h-4 w-4 mr-2 text-purple-600" />
+                            <span className="font-medium">Close Date:</span>
+                          </div>
+                          <span className="font-semibold" data-testid={`text-deal-close-date-${deal.id}`}>
+                            {formatDate(deal.expectedCloseDate)}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between text-sm">
+                          {(() => {
+                            const dealStatus = getDealStatus(deal.expectedCloseDate);
+                            const StatusIcon = dealStatus.status === 'delayed' ? AlertCircle : 
+                                             dealStatus.status === 'on-track' ? CheckCircle : Clock;
+                            return (
+                              <>
+                                <div className="flex items-center">
+                                  <StatusIcon className={`h-4 w-4 mr-2 ${dealStatus.color}`} />
+                                  <span className="font-medium">Status:</span>
+                                </div>
+                                <span className={`font-bold ${dealStatus.color}`} data-testid={`text-deal-status-${deal.id}`}>
+                                  {dealStatus.text}
+                                </span>
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
                       
