@@ -1578,6 +1578,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // User Management / Team endpoints
+  app.get("/api/users", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = (req.user as any)?.organizationId;
+      const users = await storage.getUsers(organizationId);
+      res.json(users);
+    } catch (error) {
+      console.error('[ERROR] Failed to fetch users:', error);
+      res.status(500).json({ message: "Failed to fetch users" });
+    }
+  });
+
+  app.post("/api/users", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = (req.user as any)?.organizationId;
+      const userData = {
+        ...req.body,
+        organizationId: organizationId || 'default-org',
+        isActive: true,
+      };
+      const user = await storage.createUser(userData);
+      res.status(201).json(user);
+    } catch (error) {
+      console.error('[ERROR] Failed to create user:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      
+      // Handle duplicate email error specifically
+      if (errorMessage.includes('duplicate') || errorMessage.includes('unique constraint')) {
+        return res.status(400).json({ message: "A user with this email already exists" });
+      }
+      
+      res.status(400).json({ message: "Failed to create user", error: errorMessage });
+    }
+  });
+
+  app.patch("/api/users/:id", isAuthenticated, async (req, res) => {
+    try {
+      const user = await storage.updateUser(req.params.id, req.body);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      res.json(user);
+    } catch (error) {
+      console.error('[ERROR] Failed to update user:', error);
+      res.status(500).json({ message: "Failed to update user" });
+    }
+  });
+
+  app.delete("/api/users/:id", isAuthenticated, async (req, res) => {
+    try {
+      await storage.deleteUser(req.params.id);
+      res.json({ message: "User deleted successfully" });
+    } catch (error) {
+      console.error('[ERROR] Failed to delete user:', error);
+      res.status(500).json({ message: "Failed to delete user" });
+    }
+  });
+
   // Knowledge Base endpoints
   app.get("/api/knowledge-base", isAuthenticated, async (req, res) => {
     try {

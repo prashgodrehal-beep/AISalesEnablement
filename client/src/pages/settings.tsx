@@ -59,7 +59,14 @@ function TeamManagement() {
 
   // Add team member mutation
   const addMemberMutation = useMutation({
-    mutationFn: (data: any) => apiRequest("POST", "/api/users", data).then(res => res.json()),
+    mutationFn: async (data: any) => {
+      const res = await apiRequest("POST", "/api/users", data);
+      if (!res.ok) {
+        const errorData = await res.json();
+        throw new Error(errorData.message || "Failed to add team member");
+      }
+      return res.json();
+    },
     onSuccess: () => {
       toast({ title: "Success", description: "Team member added successfully" });
       queryClient.invalidateQueries({ queryKey: ["/api/users"] });
