@@ -630,7 +630,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const activities = await storage.getActivities(organizationId, isAdmin ? undefined : userId);
       res.json(activities);
     } catch (error) {
-      res.status(500).json({ message: "Failed to fetch activities" });
+      console.error("Error fetching activities:", error);
+      res.status(500).json({ message: "Failed to fetch activities", error: error instanceof Error ? error.message : String(error) });
     }
   });
 
@@ -806,12 +807,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/metrics", isAuthenticated, async (req, res) => {
     try {
       const { organizationId, userId, isAdmin } = await getUserContext(req);
-      const metrics = await storage.getCurrentMetrics(organizationId);
-      if (!metrics) {
-        return res.status(404).json({ message: "Metrics not found" });
-      }
-      res.json(metrics);
+      
+      // Calculate real-time metrics
+      const contacts = await storage.getContacts(organizationId, isAdmin ? undefined : userId);
+      const deals = await storage.getDeals(organizationId, isAdmin ? undefined : userId);
+      
+      const closedDeals = deals.filter(d => d.stage === "closed_won");
+      const totalRevenue = closedDeals.reduce((sum, deal) => sum + parseFloat(deal.value || '0'), 0);
+      const totalContacts = contacts.length;
+      const conversionRate = totalContacts > 0 ? (closedDeals.length / totalContacts) : 0;
+      
+      // Calculate average deal size
+      const totalDealValue = deals.reduce((sum, deal) => sum + parseFloat(deal.value || '0'), 0);
+      const averageDealSize = deals.length > 0 ? totalDealValue / deals.length : 0;
+      
+      // Calculate average days to close
+      const daysToClose = closedDeals
+        .filter(d => d.createdAt && d.expectedCloseDate)
+        .map(d => {
+          const created = new Date(d.createdAt!);
+          const closed = new Date(d.expectedCloseDate!);
+          return Math.ceil((closed.getTime() - created.getTime()) / (1000 * 60 * 60 * 24));
+        });
+      const averageDaysToClose = daysToClose.length > 0 
+        ? Math.round(daysToClose.reduce((sum, days) => sum + days, 0) / daysToClose.length)
+        : 0;
+      
+      // Get stored metrics
+      const storedMetrics = await storage.getCurrentMetrics(organizationId);
+      
+      res.json({
+        ...storedMetrics,
+        totalRevenue,
+        activeDeals: deals.filter(d => d.stage !== 'closed_won' && d.stage !== 'closed_lost').length,
+        conversionRate,
+        totalContacts,
+        revenueGrowth: 0.15, // TODO: Calculate from historical data
+        dealsGrowth: 0.08,
+        conversionGrowth: 0.05,
+        contactsGrowth: 0.12,
+        averageDealSize,
+        averageDaysToClose,
+      });
     } catch (error) {
+      console.error("Error fetching metrics:", error);
       res.status(500).json({ message: "Failed to fetch metrics" });
     }
   });
@@ -829,7 +868,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Calculate conversion rate
       const totalContacts = contacts.length;
-      const conversionRate = totalContacts > 0 ? (closedDeals.length / totalContacts) * 100 : 0;
+      const conversionRate = totalContacts > 0 ? (closedDeals.length / totalContacts) : 0;
+      
+      // Calculate average deal size (from all deals)
+      const totalDealValue = deals.reduce((sum, deal) => sum + parseFloat(deal.value || '0'), 0);
+      const averageDealSize = deals.length > 0 ? totalDealValue / deals.length : 0;
+      
+      // Calculate average days to close (from closed deals that have both created and expected close dates)
+      const daysToClose = closedDeals
+        .filter(d => d.createdAt && d.expectedCloseDate)
+        .map(d => {
+          const created = new Date(d.createdAt!);
+          const closed = new Date(d.expectedCloseDate!);
+          return Math.ceil((closed.getTime() - created.getTime()) / (1000 * 60 * 60 * 24));
+        });
+      const averageDaysToClose = daysToClose.length > 0 
+        ? Math.round(daysToClose.reduce((sum, days) => sum + days, 0) / daysToClose.length)
+        : 0;
       
       // Calculate CRM health score based on data completeness and activity
       let healthScore = 50; // Base score
@@ -854,7 +909,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         dealsClosed: closedDeals.length,
       }, organizationId);
 
-      res.json(metrics);
+      // Return enhanced metrics with calculated values
+      res.json({
+        ...metrics,
+        totalRevenue,
+        activeDeals: deals.filter(d => d.stage !== 'closed_won' && d.stage !== 'closed_lost').length,
+        conversionRate,
+        totalContacts,
+        revenueGrowth: 0.15, // TODO: Calculate actual growth from historical data
+        dealsGrowth: 0.08,
+        conversionGrowth: 0.05,
+        contactsGrowth: 0.12,
+        averageDealSize,
+        averageDaysToClose,
+      });
     } catch (error) {
       res.status(500).json({ message: "Failed to refresh metrics", error: error instanceof Error ? error.message : String(error) });
     }

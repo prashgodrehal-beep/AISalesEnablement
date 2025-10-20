@@ -26,6 +26,11 @@ export default function Reports() {
     queryKey: ["/api/deals/by-stage"],
   });
 
+  // Fetch recent activities
+  const { data: activities, isLoading: activitiesLoading } = useQuery({
+    queryKey: ["/api/activities"],
+  });
+
   const formatCurrency = (value: number) => {
     const currencyCode = user?.currency || 'USD';
     return new Intl.NumberFormat('en-US', {
@@ -203,36 +208,61 @@ export default function Reports() {
                 <CardTitle>Recent Activity</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                    <div>
-                      <p className="text-sm font-medium">Deal "Enterprise Solution" moved to Negotiation</p>
-                      <p className="text-xs text-muted-foreground">2 hours ago</p>
-                    </div>
+                {activitiesLoading ? (
+                  <div className="space-y-4">
+                    {Array.from({ length: 4 }).map((_, i) => (
+                      <div key={i} className="flex items-center space-x-3">
+                        <Skeleton className="w-2 h-2 rounded-full" />
+                        <div className="flex-1">
+                          <Skeleton className="h-4 w-full mb-1" />
+                          <Skeleton className="h-3 w-20" />
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <div className="flex items-center space-x-3">
-                    <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                    <div>
-                      <p className="text-sm font-medium">New contact added: John Smith</p>
-                      <p className="text-xs text-muted-foreground">4 hours ago</p>
-                    </div>
+                ) : activities && activities.length > 0 ? (
+                  <div className="space-y-4">
+                    {activities.slice(0, 5).map((activity: any) => {
+                      const getActivityColor = (type: string) => {
+                        const colors: Record<string, string> = {
+                          email: 'bg-blue-500',
+                          call: 'bg-green-500',
+                          meeting: 'bg-purple-500',
+                          note: 'bg-yellow-500',
+                        };
+                        return colors[type] || 'bg-gray-500';
+                      };
+
+                      const getTimeAgo = (date: string) => {
+                        const now = new Date();
+                        const activityDate = new Date(date);
+                        const diffMs = now.getTime() - activityDate.getTime();
+                        const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+                        const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+                        
+                        if (diffHours < 1) return 'Just now';
+                        if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+                        return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+                      };
+
+                      return (
+                        <div key={activity.id} className="flex items-center space-x-3" data-testid={`activity-${activity.id}`}>
+                          <div className={`w-2 h-2 rounded-full ${getActivityColor(activity.type)}`}></div>
+                          <div>
+                            <p className="text-sm font-medium">
+                              {activity.subject || `${activity.type.charAt(0).toUpperCase() + activity.type.slice(1)} activity`}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {getTimeAgo(activity.createdAt)}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                  <div className="flex items-center space-x-3">
-                    <div className="w-2 h-2 bg-yellow-500 rounded-full"></div>
-                    <div>
-                      <p className="text-sm font-medium">Follow-up scheduled with Tech Corp</p>
-                      <p className="text-xs text-muted-foreground">6 hours ago</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-3">
-                    <div className="w-2 h-2 bg-purple-500 rounded-full"></div>
-                    <div>
-                      <p className="text-sm font-medium">AI insight generated for stale leads</p>
-                      <p className="text-xs text-muted-foreground">8 hours ago</p>
-                    </div>
-                  </div>
-                </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No recent activity</p>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -246,24 +276,37 @@ export default function Reports() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="text-center">
-                  <p className="text-2xl font-bold text-green-600">
-                    {metrics?.crmHealthScore || 85}%
-                  </p>
-                  <p className="text-sm text-muted-foreground">Pipeline Health Score</p>
+              {metricsLoading ? (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="text-center">
+                      <Skeleton className="h-8 w-24 mx-auto mb-2" />
+                      <Skeleton className="h-4 w-32 mx-auto" />
+                    </div>
+                  ))}
                 </div>
-                <div className="text-center">
-                  <p className="text-2xl font-bold text-blue-600">28</p>
-                  <p className="text-sm text-muted-foreground">Average Days to Close</p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="text-center">
+                    <p className="text-2xl font-bold text-green-600" data-testid="text-health-score">
+                      {metrics?.crmHealthScore || 0}%
+                    </p>
+                    <p className="text-sm text-muted-foreground">Pipeline Health Score</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-2xl font-bold text-blue-600" data-testid="text-avg-days">
+                      {metrics?.averageDaysToClose || 0}
+                    </p>
+                    <p className="text-sm text-muted-foreground">Average Days to Close</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-2xl font-bold text-purple-600" data-testid="text-avg-deal-size">
+                      {formatCurrency(metrics?.averageDealSize || 0)}
+                    </p>
+                    <p className="text-sm text-muted-foreground">Average Deal Size</p>
+                  </div>
                 </div>
-                <div className="text-center">
-                  <p className="text-2xl font-bold text-purple-600">
-                    {formatCurrency(45000)}
-                  </p>
-                  <p className="text-sm text-muted-foreground">Average Deal Size</p>
-                </div>
-              </div>
+              )}
             </CardContent>
           </Card>
         </main>
