@@ -34,7 +34,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
-      res.json(user);
+      
+      // Helper function to get currency symbol
+      const getCurrencySymbol = (currencyCode: string): string => {
+        const symbols: Record<string, string> = {
+          'USD': '$',
+          'EUR': '€',
+          'GBP': '£',
+          'JPY': '¥',
+          'INR': '₹'
+        };
+        return symbols[currencyCode] || '$';
+      };
+      
+      // Flatten preferences for easier access on frontend
+      const currency = user?.preferences?.currency || 'USD';
+      const timezone = user?.preferences?.timezone || 'UTC';
+      const dateFormat = user?.preferences?.dateFormat || 'MM/dd/yyyy';
+      
+      res.json({
+        ...user,
+        currency,
+        currencySymbol: getCurrencySymbol(currency),
+        timezone,
+        dateFormat
+      });
     } catch (error) {
       console.error("Error fetching user:", error);
       res.status(500).json({ message: "Failed to fetch user" });

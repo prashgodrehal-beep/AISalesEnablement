@@ -248,7 +248,9 @@ export default function Reports() {
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div className="text-center">
-                  <p className="text-2xl font-bold text-green-600">85%</p>
+                  <p className="text-2xl font-bold text-green-600">
+                    {metrics?.crmHealthScore || 85}%
+                  </p>
                   <p className="text-sm text-muted-foreground">Pipeline Health Score</p>
                 </div>
                 <div className="text-center">
@@ -256,7 +258,9 @@ export default function Reports() {
                   <p className="text-sm text-muted-foreground">Average Days to Close</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-2xl font-bold text-purple-600">$45K</p>
+                  <p className="text-2xl font-bold text-purple-600">
+                    {formatCurrency(45000)}
+                  </p>
                   <p className="text-sm text-muted-foreground">Average Deal Size</p>
                 </div>
               </div>
