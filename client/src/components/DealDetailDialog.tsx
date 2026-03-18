@@ -150,10 +150,10 @@ export function DealDetailDialog({ dealId, dealTitle, open, onOpenChange }: Deal
     },
   });
 
-  // The upgraded agentic ask mutation
+  // Agentic chat — uses the dedicated /agent endpoint
   const askAgentMutation = useMutation({
     mutationFn: async (userMessage: string): Promise<AgentResponse> => {
-      const response = await apiRequest("POST", `/api/deals/${dealId}/ask`, { message: userMessage });
+      const response = await apiRequest("POST", `/api/deals/${dealId}/agent`, { message: userMessage });
       return response.json();
     },
     onSuccess: (data, userMessage) => {
@@ -169,11 +169,39 @@ export function DealDetailDialog({ dealId, dealTitle, open, onOpenChange }: Deal
     },
   });
 
-  // Execute an approved proposed action
+  // Execute an approved proposed action — each action type hits its own dedicated endpoint
   const executeActionMutation = useMutation({
     mutationFn: async ({ actionType, payload }: { actionType: string; payload: any }) => {
-      const response = await apiRequest("POST", `/api/deals/${dealId}/execute-action`, { actionType, payload });
-      return response.json();
+      if (actionType === 'update_stage') {
+        // Hit the existing deal update endpoint directly
+        const response = await apiRequest("PUT", `/api/deals/${payload.dealId}`, { stage: payload.newStage });
+        return response.json();
+      }
+
+      if (actionType === 'create_task') {
+        // Hit the existing activities endpoint directly
+        const response = await apiRequest("POST", `/api/activities`, {
+          contactId: payload.contactId || '',
+          dealId: payload.dealId,
+          type: payload.activityType,
+          subject: payload.subject,
+          scheduledAt: payload.suggestedDate,
+        });
+        return response.json();
+      }
+
+      if (actionType === 'draft_email') {
+        // Hit the new dedicated save-email-template endpoint
+        const response = await apiRequest("POST", `/api/email-templates`, {
+          contactId: payload.contactId || '',
+          subject: payload.subject,
+          content: payload.body,
+          type: 'proposal',
+        });
+        return response.json();
+      }
+
+      throw new Error(`Unknown actionType: ${actionType}`);
     },
     onSuccess: (_data, { actionType }) => {
       const labels: Record<string, string> = {
@@ -182,9 +210,9 @@ export function DealDetailDialog({ dealId, dealTitle, open, onOpenChange }: Deal
         draft_email:  "Email draft saved to templates.",
       };
       toast({ title: "Action Applied", description: labels[actionType] || "Action executed successfully." });
-      // Refresh affected queries
       queryClient.invalidateQueries({ queryKey: ['/api/deals'] });
       queryClient.invalidateQueries({ queryKey: ['/api/activities'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/email-templates'] });
     },
     onError: (error: any) => {
       toast({ title: "Action Failed", description: error.message || "Could not execute action.", variant: "destructive" });

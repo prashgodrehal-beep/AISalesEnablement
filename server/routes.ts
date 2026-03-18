@@ -588,6 +588,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // --- Proactive Agent Interaction Endpoint ---
+  app.post("/api/deals/:dealId/agent", isAuthenticated, async (req, res) => {
+    try {
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      const { message } = req.body;
+
+      if (!message || typeof message !== 'string') {
+        return res.status(400).json({ message: "Message is required" });
+      }
+
+      const deal = await storage.getDeal(req.params.dealId, organizationId);
+      if (!deal) {
+        return res.status(404).json({ message: "Deal not found" });
+      }
+
+      if (!isAdmin && deal.assignedUserId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const agentResponse = await dealAiCoachService.interactWithAgent(
+        req.params.dealId,
+        organizationId,
+        userId,
+        message
+      );
+
+      res.json(agentResponse);
+    } catch (error) {
+      console.error(`[AGENT ROUTE] Error:`, error);
+      res.status(500).json({
+        message: "Agent failed to process request",
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+
   // Execute an approved action proposed by the agent
   app.post("/api/deals/:dealId/execute-action", isAuthenticated, async (req, res) => {
     try {
@@ -786,6 +822,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(templates);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch email templates" });
+    }
+  });
+
+  // --- Save Agent-Drafted Email Template ---
+  app.post("/api/email-templates", isAuthenticated, async (req, res) => {
+    try {
+      const { organizationId, userId, isAdmin } = await getUserContext(req);
+      const { contactId, subject, content, type } = req.body;
+
+      if (!subject || !content) {
+        return res.status(400).json({ message: "subject and content are required" });
+      }
+
+      // If a contactId is provided, verify the contact exists and the user has access
+      if (contactId) {
+        const contact = await storage.getContact(contactId, organizationId);
+        if (!contact) {
+          return res.status(404).json({ message: "Contact not found" });
+        }
+        if (!isAdmin && contact.assignedUserId !== userId) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+
+      const emailTemplate = await storage.createEmailTemplate({
+        contactId: contactId || '',
+        subject,
+        content,
+        type: type || 'follow_up',
+        generatedBy: 'agent',
+        organizationId,
+      } as any);
+
+      res.status(201).json(emailTemplate);
+    } catch (error) {
+      res.status(400).json({
+        message: "Failed to save email template",
+        error: error instanceof Error ? error.message : String(error)
+      });
     }
   });
 

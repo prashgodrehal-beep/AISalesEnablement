@@ -1,0 +1,110 @@
+Your routes.ts file is excellently structured! You already have robust role-based access control (getUserContext), organization-level multi-tenancy, and all the CRUD endpoints we need to execute the AI's actions.
+
+To fully wire up the Agentic AI we built in DealAiCoachService, we just need to add two new routes to this file.
+
+Here are the specific additions to make to your routes.ts file.
+
+1. Add the Agent Chat Endpoint
+Scroll down to your "Deal AI Coaching endpoints" section (around line 433, near app.post("/api/deals/:dealId/ask", ...)).
+
+Add this new endpoint right below it. This will be the main entry point for the frontend chat:
+
+ // --- NEW: Proactive Agent Interaction Endpoint ---
+ app.post("/api/deals/:dealId/agent", isAuthenticated, async (req, res) => {
+  try {
+   const { organizationId, userId, isAdmin } = await getUserContext(req);
+   const { message } = req.body;
+    
+   if (!message || typeof message !== 'string') {
+    return res.status(400).json({ message: "Message is required" });
+   }
+
+   // Verify the deal exists and user has access
+   const deal = await storage.getDeal(req.params.dealId, organizationId);
+   if (!deal) {
+    return res.status(404).json({ message: "Deal not found" });
+   }
+
+   // Non-admin users can only interact with deals assigned to them
+   if (!isAdmin && deal.assignedUserId !== userId) {
+    return res.status(403).json({ message: "Access denied" });
+   }
+
+   // Send the message to our new Tool-Calling Agent
+   const agentResponse = await dealAiCoachService.interactWithAgent(
+    req.params.dealId,
+    organizationId,
+    userId,
+    message
+   );
+
+   res.json(agentResponse);
+  } catch (error) {
+   console.error(`[AGENT ROUTE] Error:`, error);
+   res.status(500).json({ 
+    message: "Agent failed to process request", 
+    error: error instanceof Error ? error.message : String(error) 
+   });
+  }
+ });
+2. Add the "Save Drafted Email" Endpoint
+Currently, you have an endpoint to generate emails (/api/email-templates/generate/:contactId), but since our new Agent drafts the email during the tool call, we need an endpoint to just save it.
+
+Scroll to your "Email Templates endpoints" section (around line 520) and add this POST route:
+
+ // --- NEW: Save Agent-Drafted Email Template ---
+ app.post("/api/email-templates", isAuthenticated, async (req, res) => {
+  try {
+   const { organizationId, userId, isAdmin } = await getUserContext(req);
+   const { contactId, subject, content, type } = req.body;
+
+   // Verify contact exists and permissions
+   const contact = await storage.getContact(contactId, organizationId);
+   if (!contact) {
+    return res.status(404).json({ message: "Contact not found" });
+   }
+   if (!isAdmin && contact.assignedUserId !== userId) {
+    return res.status(403).json({ message: "Access denied" });
+   }
+
+   const emailTemplate = await storage.createEmailTemplate({
+    contactId,
+    subject,
+    content,
+    type: type || 'follow_up',
+    generatedBy: 'agent',
+    organizationId
+   });
+
+   res.status(201).json(emailTemplate);
+  } catch (error) {
+   res.status(400).json({ 
+    message: "Invalid email template data", 
+    error: error instanceof Error ? error.message : String(error) 
+   });
+  }
+ });
+How the Full "Human-in-the-Loop" Loop Works Now:
+Now that your API is ready, your application is officially acting as a Proactive Agent. Here is the exact flow of data:
+
+Frontend calls: POST /api/deals/123/agent with body { "message": "He wants to see pricing, remind me to email him tomorrow." }
+Backend Agent Returns:
+{
+  "message": "I've drafted a pricing email and prepared a reminder for tomorrow.",
+  "proposedActions": [
+    {
+      "actionType": "create_task",
+      "description": "Schedule task: Email Pricing",
+      "payload": { "dealId": "123", "activityType": "email", "subject": "Email Pricing", "suggestedDate": "2024-03-20" }
+    },
+    {
+      "actionType": "draft_email",
+      "description": "Draft Proposal Email: Your Pricing",
+      "payload": { "contactId": "456", "subject": "Your Pricing", "body": "Hi..." }
+    }
+  ]
+}
+Frontend renders Buttons: The UI shows the Agent's message and renders two buttons: "Approve Task" and "Approve Email".
+User clicks "Approve":
+The frontend takes the payload from create_task and automatically hits your existing POST /api/activities route!
+The frontend takes the payload from draft_email and automatically hits the new POST /api/email-templates route!
