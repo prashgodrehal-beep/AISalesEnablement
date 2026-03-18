@@ -1,0 +1,172 @@
+import { openai } from "./openai";
+import { storage } from "../storage";
+import { documentProcessingService } from "./documentProcessing";
+import type { Deal, Contact, DealDocument } from "@shared/schema";
+
+// Define the structure for Human-In-The-Loop actions
+export interface ProposedAction {
+  actionType: 'update_stage' | 'create_task' | 'draft_email';
+  description: string;
+  payload: any; // The data the frontend will use to hit your API endpoints
+}
+
+export interface AgentResponse {
+  message: string;
+  proposedActions: ProposedAction[];
+}
+
+class DealAiCoachService {
+  // ... (Keep your existing generateDealCoaching and saveDealSuggestions methods here) ...
+
+  /**
+   * UPGRADED: Agentic Chat Assistant
+   * This replaces the basic analyzeSpecificQuestion with a Tool-Calling Agent
+   */
+  async interactWithAgent(
+    dealId: string,
+    organizationId: string,
+    userId: string,
+    userMessage: string
+  ): Promise<AgentResponse> {
+    try {
+      console.log(`[AGENT ROUTER] Processing message for deal ${dealId}: ${userMessage}`);
+
+      const deal = await storage.getDeal(dealId, organizationId);
+      if (!deal) throw new Error("Deal not found");
+
+      const contact = await storage.getContact(deal.contactId, organizationId);
+      
+      // 1. Context Retrieval (RAG)
+      const relevantChunks = await documentProcessingService.findRelevantChunks(
+        dealId,
+        userMessage,
+        organizationId,
+        5
+      );
+
+      const documentContext = relevantChunks.length > 0
+        ? `\n\nRelevant Context from CRM Documents:\n${relevantChunks.map((chunk, i) => `${i + 1}. ${chunk.content}`).join('\n')}`
+        : "";
+
+      // 2. Define the Tools (Actions the AI can propose)
+      const tools = [
+        {
+          type: "function" as const,
+          function: {
+            name: "update_deal_stage",
+            description: "Move the deal to a new stage in the pipeline based on the conversation.",
+            parameters: {
+              type: "object",
+              properties: {
+                newStage: { 
+                  type: "string", 
+                  enum: ["prospecting", "qualification", "proposal", "negotiation", "closed_won", "closed_lost"],
+                  description: "The new stage to move the deal to." 
+                },
+                reasoning: { type: "string", description: "Why this stage is appropriate now." }
+              },
+              required: ["newStage", "reasoning"]
+            }
+          }
+        },
+        {
+          type: "function" as const,
+          function: {
+            name: "create_follow_up_task",
+            description: "Schedule a daily follow-up task or meeting for the sales rep.",
+            parameters: {
+              type: "object",
+              properties: {
+                activityType: { type: "string", enum: ["email", "call", "meeting"] },
+                subject: { type: "string" },
+                suggestedDate: { type: "string", description: "ISO date string for when to follow up" }
+              },
+              required: ["activityType", "subject", "suggestedDate"]
+            }
+          }
+        },
+        {
+          type: "function" as const,
+          function: {
+            name: "draft_email_proposal",
+            description: "Draft an email or proposal to send to the contact to handle objections or push the deal forward.",
+            parameters: {
+              type: "object",
+              properties: {
+                subject: { type: "string" },
+                body: { type: "string", description: "The full HTML/Text body of the email draft" }
+              },
+              required: ["subject", "body"]
+            }
+          }
+        }
+      ];
+
+      const systemPrompt = `You are SIA (Sales Intelligence Agent), an expert proactive sales enabler.
+Deal: ${deal.title} (Current Stage: ${deal.stage}) - Value: $${deal.value}
+Contact: ${contact?.name} at ${contact?.company}
+${documentContext}
+
+Your goal is to help the rep advance this deal, handle objections, and plan follow-ups.
+If the user's message implies an action (e.g., "they agreed to terms", "remind me to call tomorrow", "draft a proposal"), use the available tools to propose actions.
+Always be concise, context-aware, and actionable.`;
+
+      // 3. Call OpenAI with Tools enabled
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o", // Changed from "gpt-5" to gpt-4o which excels at tool calling
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userMessage }
+        ],
+        tools: tools,
+        tool_choice: "auto",
+      });
+
+      const responseMessage = response.choices[0].message;
+      let aiText = responseMessage.content || "I have analyzed the request and prepared the following actions.";
+      let proposedActions: ProposedAction[] = [];
+
+      // 4. Parse Tool Calls into Human-In-The-Loop Actions
+      if (responseMessage.tool_calls && responseMessage.tool_calls.length > 0) {
+        for (const toolCall of responseMessage.tool_calls) {
+          const args = JSON.parse(toolCall.function.arguments);
+          
+          if (toolCall.function.name === "update_deal_stage") {
+            proposedActions.push({
+              actionType: 'update_stage',
+              description: `Move deal to ${args.newStage} (${args.reasoning})`,
+              payload: { dealId, newStage: args.newStage }
+            });
+          } 
+          else if (toolCall.function.name === "create_follow_up_task") {
+            proposedActions.push({
+              actionType: 'create_task',
+              description: `Schedule ${args.activityType}: ${args.subject}`,
+              payload: { dealId, contactId: contact?.id, ...args }
+            });
+          }
+          else if (toolCall.function.name === "draft_email_proposal") {
+            proposedActions.push({
+              actionType: 'draft_email',
+              description: `Draft Proposal Email: ${args.subject}`,
+              payload: { dealId, contactId: contact?.id, ...args }
+            });
+          }
+        }
+      }
+
+      console.log(`[AGENT ROUTER] Generated response with ${proposedActions.length} actions.`);
+      
+      return {
+        message: aiText,
+        proposedActions
+      };
+
+    } catch (error) {
+      console.error(`[AGENT ROUTER] Error:`, error);
+      throw new Error(`Agent failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+}
+
+export const dealAiCoachService = new DealAiCoachService();

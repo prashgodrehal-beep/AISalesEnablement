@@ -559,32 +559,79 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/deals/:dealId/ask", isAuthenticated, async (req, res) => {
     try {
       const { organizationId, userId, isAdmin } = await getUserContext(req);
-      
-      // Verify the deal exists and user has access
+
       const deal = await storage.getDeal(req.params.dealId, organizationId);
       if (!deal) {
         return res.status(404).json({ message: "Deal not found" });
       }
 
-      // Non-admin users can only ask questions for deals assigned to them
       if (!isAdmin && deal.assignedUserId !== userId) {
         return res.status(403).json({ message: "Access denied" });
       }
 
-      const { question } = req.body;
-      if (!question || typeof question !== 'string') {
-        return res.status(400).json({ message: "Question is required" });
+      // Accept both "message" and legacy "question" field names
+      const userMessage = req.body.message || req.body.question;
+      if (!userMessage || typeof userMessage !== 'string') {
+        return res.status(400).json({ message: "message is required" });
       }
 
-      const answer = await dealAiCoachService.analyzeSpecificQuestion(
+      const agentResponse = await dealAiCoachService.interactWithAgent(
         req.params.dealId,
         organizationId,
-        question
+        userId,
+        userMessage
       );
 
-      res.json({ question, answer });
+      res.json(agentResponse);
     } catch (error) {
-      res.status(500).json({ message: "Failed to answer question", error: error instanceof Error ? error.message : String(error) });
+      res.status(500).json({ message: "Failed to process agent request", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Execute an approved action proposed by the agent
+  app.post("/api/deals/:dealId/execute-action", isAuthenticated, async (req, res) => {
+    try {
+      const { organizationId, userId } = await getUserContext(req);
+      const { actionType, payload } = req.body;
+
+      if (!actionType || !payload) {
+        return res.status(400).json({ message: "actionType and payload are required" });
+      }
+
+      if (actionType === 'update_stage') {
+        const updated = await storage.updateDeal(payload.dealId, organizationId, { stage: payload.newStage });
+        return res.json({ success: true, updated });
+      }
+
+      if (actionType === 'create_task') {
+        const activity = await storage.createActivity({
+          contactId: payload.contactId || '',
+          dealId: payload.dealId,
+          userId,
+          type: payload.activityType,
+          subject: payload.subject,
+          scheduledAt: new Date(payload.suggestedDate),
+          organizationId,
+        } as any);
+        return res.json({ success: true, activity });
+      }
+
+      if (actionType === 'draft_email') {
+        const template = await storage.createEmailTemplate({
+          contactId: payload.contactId || '',
+          subject: payload.subject,
+          content: payload.body,
+          type: 'proposal',
+          generatedBy: 'agent',
+          organizationId,
+        } as any);
+        return res.json({ success: true, template });
+      }
+
+      return res.status(400).json({ message: `Unknown actionType: ${actionType}` });
+    } catch (error) {
+      console.error("[EXECUTE-ACTION] Error:", error);
+      res.status(500).json({ message: "Failed to execute action", error: error instanceof Error ? error.message : String(error) });
     }
   });
 
